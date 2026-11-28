@@ -1,4 +1,5 @@
 import { subscriptionPlans } from '../data/subscriptionPlans.js'
+import { reviewers } from '../data/reviewers.js'
 
 const DB_KEY = 'trackreview.demo.database.v2'
 const LEGACY_REQUESTS_KEY = 'trackreview.demo.requests.v1'
@@ -20,12 +21,17 @@ const initialDatabase = {
 }
 
 function normalizeDatabase(data = {}) {
+  const transactions = data.transactions ?? []
+  const projects = (data.projects ?? data.requests ?? []).map((project) => ({
+    ...project,
+    legacyNoCredit: project.legacyNoCredit ?? !transactions.some((transaction) => transaction.type === 'review_request' && transaction.projectId === project.id),
+  }))
   return {
     ...initialDatabase,
     ...data,
     users: data.users?.length ? data.users : demoUsers,
-    projects: data.projects ?? data.requests ?? [],
-    transactions: data.transactions ?? [],
+    projects,
+    transactions,
     subscriptions: data.subscriptions ?? [],
     notifications: data.notifications ?? [],
   }
@@ -89,6 +95,8 @@ export function activateSubscription(userId, planId, checkoutId) {
   if (!user || !plan || !checkoutId) return { error: 'حساب هنرمند یا طرح انتخابی معتبر نیست.' }
   const existing = db.transactions.find((transaction) => transaction.id === `purchase-${checkoutId}`)
   if (existing) return { subscription: getActiveSubscription(db, userId), alreadyProcessed: true }
+  const active = getActiveSubscription(db, userId)
+  if (active) return { subscription: active, balance: getCreditBalance(db, userId), alreadyActive: true }
 
   const now = new Date().toISOString()
   const subscription = { id: `subscription-${checkoutId}`, userId, planId, status: 'active', startedAt: now, demo: true }
@@ -110,11 +118,20 @@ export function createProject(project) {
   const db = getDatabase()
   if (!project?.id) return { error: 'شناسهٔ درخواست معتبر نیست.' }
   const duplicate = db.projects.find((item) => item.id === project.id)
-  if (duplicate) return { project: duplicate, alreadyProcessed: true }
+  if (duplicate) {
+    if (duplicate.customerId !== project.customerId) return { error: 'درخواست با این شناسه برای این حساب در دسترس نیست.' }
+    return { project: duplicate, alreadyProcessed: true }
+  }
   const customer = db.users.find((item) => item.id === project.customerId && item.role === 'customer')
   const expert = db.users.find((item) => item.id === project.expertUserId && item.role === 'expert')
-  const cost = Number(project.credits)
-  if (!customer || !expert || !Number.isFinite(cost) || cost <= 0) return { error: 'هنرمند، متخصص یا هزینهٔ اعتبار درخواست معتبر نیست.' }
+  const reviewer = reviewers.find((item) => item.id === project.reviewerId)
+  const supportedAudio = /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(project.audioName ?? '')
+  const validDetails = typeof project.details === 'string' && project.details.trim().length >= 20
+  if (!customer || !expert || !reviewer || project.expertUserId !== `expert-${reviewer.id}`) return { error: 'هنرمند، متخصص یا پیوند متخصص معتبر نیست.' }
+  if (!reviewer.available) return { error: 'این متخصص فعلاً درخواست تازه نمی‌پذیرد؛ متخصص دیگری انتخاب کن.' }
+  if (!reviewer.categories.includes(project.category)) return { error: 'این متخصص دستهٔ بازخورد انتخاب‌شده را ارائه نمی‌کند.' }
+  if (typeof project.track !== 'string' || project.track.trim().length < 2 || !project.genre || !validDetails || !supportedAudio || !Number.isFinite(project.audioSize) || project.audioSize <= 0 || project.audioSize > 8 * 1024 * 1024) return { error: 'اطلاعات پروژه یا مرجع فایل صوتی معتبر نیست.' }
+  const cost = reviewer.credits
   const balance = getCreditBalance(db, customer.id)
   if (balance < cost) return { error: `اعتبار کافی نیست؛ این درخواست ${cost} اعتبار و ماندهٔ شما ${balance} اعتبار است. ابتدا یک طرح آزمایشی فعال کن.` }
 
@@ -122,6 +139,8 @@ export function createProject(project) {
   const saved = {
     ...project,
     status: 'pending',
+    legacyNoCredit: false,
+    creditTransactionId: `request-${project.id}`,
     messages: [],
     deliverables: [],
     revisions: [],
@@ -138,7 +157,7 @@ const allowedTransitions = {
   accepted: ['in_progress', 'cancelled'],
   in_progress: ['waiting_customer', 'delivered', 'cancelled'],
   waiting_customer: ['in_progress', 'revision_requested', 'completed'],
-  delivered: ['revision_requested', 'completed'],
+  delivered: ['waiting_customer', 'revision_requested', 'completed'],
   revision_requested: ['in_progress', 'cancelled'],
   completed: [],
   cancelled: [],

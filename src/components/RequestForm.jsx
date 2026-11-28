@@ -3,6 +3,7 @@ import { categories } from '../data/reviewers.js'
 
 const initialValues = { track: '', genre: '', category: '', details: '' }
 const allowedExtensions = /\.(mp3|wav|m4a|aac|ogg|flac)$/i
+const allowedMimeTypes = new Set(['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/flac', 'audio/x-flac'])
 
 function validate(values) {
   const errors = {}
@@ -31,7 +32,7 @@ export default function RequestForm({ reviewer, currentUser, balance, onSaved })
   function chooseAudio(file) {
     setAudio(file)
     if (!file) return setAudioError('')
-    if (!allowedExtensions.test(file.name) && !file.type.startsWith('audio/')) return setAudioError('فقط فایل صوتی MP3، WAV، M4A، AAC، OGG یا FLAC قابل انتخاب است.')
+    if (!allowedExtensions.test(file.name) && !allowedMimeTypes.has(file.type)) return setAudioError('فقط فایل صوتی MP3، WAV، M4A، AAC، OGG یا FLAC قابل انتخاب است.')
     if (file.size > 8 * 1024 * 1024) return setAudioError('حجم فایل برای دمو نباید بیشتر از ۸ مگابایت باشد.')
     setAudioError('')
   }

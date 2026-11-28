@@ -41,7 +41,10 @@ export default function MvpPage() {
   }
   function createRequest(request) {
     const result = createProject(request)
-    showResult(result, `درخواست «${request.track}» ثبت و ${request.credits} اعتبار از حساب آزمایشی کم شد.`)
+    const success = result.alreadyProcessed
+      ? `درخواست «${request.track}» قبلاً ثبت شده بود؛ اعتبار دوباره کسر نشد.`
+      : `درخواست «${request.track}» ثبت و اعتبار لازم از حساب آزمایشی کم شد.`
+    showResult(result, success)
     return result
   }
   function changeStatus(projectId, status, activity) { showResult(updateProject(projectId, { status }, activity, currentUser.id), 'وضعیت پروژه تغییر کرد.') }

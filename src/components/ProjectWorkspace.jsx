@@ -18,6 +18,7 @@ export default function ProjectWorkspace({ project, currentUser, users, reviewer
 
   return <article className="workspace-card">
     <header className="workspace-header"><div><span className={`project-status status-${project.status}`}>{stateLabels[project.status] ?? 'نامشخص'}</span><h3>{project.track}</h3><p>{project.artist} · متخصص: {expert?.name ?? reviewer?.name ?? 'در حال انتخاب'}</p></div><span className="workspace-category">{project.genre} · {categories.find((item) => item.id === project.category)?.label ?? project.category}</span></header>
+    {project.legacyNoCredit && <div className="legacy-project-note">این پروژه از نسخهٔ قبلی باقی مانده؛ پیش از مدل اعتبار ثبت شده و هیچ اعتباری از آن کسر نشده است.</div>}
     <div className="workspace-grid"><section><h4>شرح پروژه</h4><p>{project.details}</p>
       {project.audioName && <div className="saved-audio"><strong>مرجع فایل: {project.audioName}</strong><small>{project.audioType} · {((project.audioSize ?? 0) / 1024 / 1024).toFixed(1)} مگابایت · فایل ذخیره یا آپلود نشده است.</small></div>}
       {project.versions?.length > 0 && <div className="version-history"><strong>نسخه‌ها</strong>{project.versions.map((version, index) => <span key={version.id}>نسخهٔ {project.versions.length - index}: {version.name}</span>)}</div>}

@@ -14,7 +14,7 @@ function Navigation({ page }) {
         <a className={page === 'business' ? 'active' : ''} href="#/business">پروندهٔ تحلیلی</a>
         <a className={page === 'mvp' ? 'active' : ''} href="#/mvp">محیط محصول</a>
       </nav>
-      <a className="header-cta" href="#/mvp#reviewers">شروع شنیدن <span aria-hidden="true">←</span></a>
+      <a className="header-cta" href={page === 'business' ? '#/mvp' : '#reviewers'}>{page === 'business' ? 'ورود به محیط محصول' : 'شروع شنیدن'} <span aria-hidden="true">←</span></a>
     </header>
   )
 }
