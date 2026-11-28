@@ -1,3 +1,5 @@
+import BusinessModelSections from '../components/BusinessModelSections.jsx'
+
 const evaluation = [
   ['۱', 'مسئلهٔ واقعی چیست؟', 'هنرمند گاهی برای تصمیم فنی مشخص دربارهٔ میکس، وکال، تنظیم یا مسترینگ به نظر شنونده‌ای باتجربه نیاز دارد. میزان تکرار و شدت این مسئله هنوز اندازه‌گیری نشده است.', 'فرض نیاز'],
   ['۲', 'چه کسی با این مسئله روبه‌روست؟', 'مخاطب آغازین پیشنهادی، هنرمند مستقل و تهیه‌کننده‌ای است که روی یک ترک در حال کار است و دنبال بازخورد هدفمند می‌گردد. انتخاب این گروه، فرض اولیهٔ بخش‌بندی بازار است.', 'فرض مخاطب'],
@@ -47,6 +49,8 @@ export default function BusinessCasePage() {
         <SectionTitle eyebrow="06 / ارزیابی ایدهٔ پخته" title="هشت پرسش برای سنجش آمادگی ایده.">پاسخ‌ها صریحاً نشان می‌دهند کدام بخش پیشنهاد است و کدام بخش هنوز باید بررسی شود.</SectionTitle>
         <div className="evaluation-grid">{evaluation.map(([number, question, answer, status]) => <article className="evaluation-card" key={number}><div className="evaluation-top"><span className="evaluation-number">{number}</span><span className={`evaluation-status ${status.includes('پیاده‌سازی') ? 'implemented' : ''}`}>{status}</span></div><h3>{question}</h3><p>{answer}</p></article>)}</div>
       </section>
+
+      <BusinessModelSections />
 
       <section className="evidence-section"><div className="section-wrap evidence-grid"><div><div className="eyebrow">07 / مرز دانسته‌ها</div><h2>فرض‌ها، شواهد و کارِ باقی‌مانده</h2><p>پروژه برای ارائهٔ دانشگاهی طراحی شده، پس باید ایده را از واقعیت تأییدشده جدا نگه داریم.</p></div><div className="evidence-columns"><article><span className="evidence-tag evidence-fact">آنچه در این نمونه قابل‌تأیید است</span><ul><li>پروژه یک رابط React و Vite دارد.</li><li>چهار پروفایل متخصص به‌عنوان دادهٔ ساختگی نمایش داده می‌شود.</li><li>درخواست معتبر در LocalStorage مرورگر ذخیره می‌شود.</li><li>این‌ها قابلیت‌های نمونه‌اند، نه شواهدی از تقاضای بازار.</li></ul></article><article><span className="evidence-tag evidence-assumption">فرض‌های تجاریِ بررسی‌نشده</span><ul><li>هنرمندان برای بازخورد فنی هدفمند وقت یا هزینه می‌گذارند.</li><li>متخصصان حاضر به ارائهٔ این خدمت از طریق بازارگاه هستند.</li><li>کیفیت و سرعت پاسخ برای مشتری رضایت‌بخش خواهد بود.</li><li>اشتراک یا تقسیم درآمد مدل پایداری می‌سازد.</li></ul></article></div></div></section>
 
