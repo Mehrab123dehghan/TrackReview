@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatToman, subscriptionPlans } from '../data/subscriptionPlans.js'
+import { artistPlans, expertPlans, formatToman } from '../data/subscriptionPlans.js'
 
 const canvas = [
   { id: 'segments', title: 'بخش‌های مشتری', place: 'canvas-segments', text: 'هنرمندان مستقل، خواننده‌ها، رپرها، بیت‌میکرها، تهیه‌کننده‌ها، آهنگسازها و تنظیم‌کننده‌ها در سمت تقاضا؛ میکس‌انجینیرها، مسترینگ‌انجینیرها و منتقدهای موسیقی در سمت عرضه.' },
@@ -45,7 +45,7 @@ export default function BusinessModelSections() {
 
     <section className="business-section section-wrap revenue-section">
       <div className="business-section-title"><div className="eyebrow">معماری درآمد · پیشنهاد فرضی</div><h2>اعتبار محدود، برای خدمت انسانیِ زمان‌بر.</h2><p>پلن‌ها در محیط محصول فقط جریان را شبیه‌سازی می‌کنند؛ قیمت‌گذاری واقعی یا پژوهش بازار انجام نشده.</p></div>
-      <div className="revenue-plan-summary">{subscriptionPlans.map((plan) => <article key={plan.id}><span>{plan.name}</span><strong>{plan.credits} اعتبار</strong><small>{plan.monthlyPrice ? `${formatToman(plan.monthlyPrice)} تومان در ماه · فرضی` : 'فقط مرور پروفایل‌ها'}</small></article>)}</div>
+      <div className="revenue-plan-summary"><div className="revenue-plan-group"><h3>پلن‌های هنرمند · اعتبار ساخت پروژه</h3>{artistPlans.map((plan) => <article key={plan.id}><span>{plan.name}</span><strong>{plan.credits} پروژه در ماه</strong><small>{plan.monthlyPrice ? `${formatToman(plan.monthlyPrice)} تومان در ماه · فرضی` : 'رایگان · بدون اعتبار ساخت پروژه'}</small></article>)}</div><div className="revenue-plan-group"><h3>پلن‌های متخصص · اشتراک اختیاری</h3>{expertPlans.map((plan) => <article key={plan.id}><span>{plan.name}</span><strong>{plan.monthlyPrice ? `${formatToman(plan.monthlyPrice)} تومان` : 'رایگان'}</strong><small>{plan.monthlyPrice ? 'افزونهٔ اختیاری در ماه · امکانات پایه رایگان می‌ماند' : 'دریافت و تکمیل پروژه بدون اشتراک پولی'}</small></article>)}</div></div>
       <div className="calculator-card"><div><span className="eyebrow">ماشین‌حساب سناریویی</span><h3>درآمد ناخالص را با چند فرض ببین.</h3><p>هزینه‌های عملیات، مالیات، بازپرداخت یا تفاوت مصرف اعتبار در این محاسبه نیست.</p><div className="calculator-inputs"><label>تعداد اشتراک فعال<input type="number" min="0" value={subscribers} onChange={(event) => setSubscribers(Number(event.target.value))} /></label><label>قیمت ماهانهٔ فرضی (تومان)<input type="number" min="0" step="10000" value={price} onChange={(event) => setPrice(Number(event.target.value))} /></label><label>سهم فرضی متخصص‌ها (%)<input type="number" min="0" max="100" value={expertShare} onChange={(event) => setExpertShare(Number(event.target.value))} /></label></div></div><div className="calculator-results"><span>درآمد ناخالص ماهانه<strong>{formatToman(gross)} تومان</strong></span><span>تخصیص فرضی به متخصص‌ها<strong>{formatToman(allocation)} تومان</strong></span><span>مانده پیش از هزینه‌های عملیاتی<strong>{formatToman(gross - allocation)} تومان</strong></span><small>مثال آغازین: ۱۰۰ × ۲۰۰٬۰۰۰ تومان، با سهم ۶۰٪. همهٔ اعداد صرفاً فرضی‌اند.</small></div></div>
     </section>
 

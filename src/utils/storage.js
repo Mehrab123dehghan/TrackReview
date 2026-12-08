@@ -5,11 +5,11 @@ const DB_KEY = 'trackreview.demo.database.v2'
 const LEGACY_REQUESTS_KEY = 'trackreview.demo.requests.v1'
 
 const demoUsers = [
-  { id: 'artist-demo', name: 'آوا نادری', role: 'customer', email: 'artist@demo.test' },
-  { id: 'expert-nava', name: 'نوا فرهمند', role: 'expert', email: 'nava@demo.test', reviewerId: 'nava' },
-  { id: 'expert-armin', name: 'آرمین راد', role: 'expert', email: 'armin@demo.test', reviewerId: 'armin' },
-  { id: 'expert-tara', name: 'تارا کیانی', role: 'expert', email: 'tara@demo.test', reviewerId: 'tara' },
-  { id: 'expert-sam', name: 'سام نیک‌پی', role: 'expert', email: 'sam@demo.test', reviewerId: 'sam' },
+  { id: 'artist-demo', name: 'آوا نادری', role: 'customer', roles: ['customer'], email: 'artist@demo.test' },
+  { id: 'expert-nava', name: 'نوا فرهمند', role: 'expert', roles: ['expert'], email: 'nava@demo.test', reviewerId: 'nava' },
+  { id: 'expert-armin', name: 'آرمین راد', role: 'expert', roles: ['expert'], email: 'armin@demo.test', reviewerId: 'armin' },
+  { id: 'expert-tara', name: 'تارا کیانی', role: 'expert', roles: ['expert'], email: 'tara@demo.test', reviewerId: 'tara' },
+  { id: 'expert-sam', name: 'سام نیک‌پی', role: 'expert', roles: ['expert'], email: 'sam@demo.test', reviewerId: 'sam' },
 ]
 
 const initialDatabase = {
@@ -29,7 +29,7 @@ function normalizeDatabase(data = {}) {
   return {
     ...initialDatabase,
     ...data,
-    users: data.users?.length ? data.users : demoUsers,
+    users: [...demoUsers.map((seed) => ({ ...seed, ...data.users?.find((user) => user.id === seed.id) })), ...(data.users ?? []).filter((user) => !demoUsers.some((seed) => seed.id === user.id))],
     projects,
     transactions,
     subscriptions: data.subscriptions ?? [],
@@ -76,6 +76,10 @@ export function getActiveSubscription(database, userId) {
   return (database.subscriptions ?? []).find((subscription) => subscription.userId === userId && subscription.status === 'active') ?? null
 }
 
+function userHasRole(user, role) {
+  return (user?.roles ?? [user?.role]).includes(role)
+}
+
 export function updateDemoProfile(userId, values) {
   const db = getDatabase()
   const user = db.users.find((item) => item.id === userId)
@@ -90,7 +94,7 @@ export function updateDemoProfile(userId, values) {
 
 export function activateSubscription(userId, planId, checkoutId) {
   const db = getDatabase()
-  const user = db.users.find((item) => item.id === userId && item.role === 'customer')
+  const user = db.users.find((item) => item.id === userId && userHasRole(item, 'customer'))
   const plan = subscriptionPlans.find((item) => item.id === planId && item.credits > 0)
   if (!user || !plan || !checkoutId) return { error: 'حساب هنرمند یا طرح انتخابی معتبر نیست.' }
   const existing = db.transactions.find((transaction) => transaction.id === `purchase-${checkoutId}`)
@@ -122,8 +126,8 @@ export function createProject(project) {
     if (duplicate.customerId !== project.customerId) return { error: 'درخواست با این شناسه برای این حساب در دسترس نیست.' }
     return { project: duplicate, alreadyProcessed: true }
   }
-  const customer = db.users.find((item) => item.id === project.customerId && item.role === 'customer')
-  const expert = db.users.find((item) => item.id === project.expertUserId && item.role === 'expert')
+  const customer = db.users.find((item) => item.id === project.customerId && userHasRole(item, 'customer'))
+  const expert = db.users.find((item) => item.id === project.expertUserId && userHasRole(item, 'expert'))
   const reviewer = reviewers.find((item) => item.id === project.reviewerId)
   const supportedAudio = /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(project.audioName ?? '')
   const validDetails = typeof project.details === 'string' && project.details.trim().length >= 20
@@ -163,18 +167,21 @@ const allowedTransitions = {
   cancelled: [],
 }
 
-export function updateProject(projectId, update, activityText, actorId) {
+export function updateProject(projectId, update, activityText, actorId, actorRole) {
   const db = getDatabase()
   const project = db.projects.find((item) => item.id === projectId)
   if (!project) return { error: 'پروژه پیدا نشد.' }
   const actor = db.users.find((item) => item.id === actorId)
-  const allowedActor = actor?.role === 'expert' ? project.expertUserId === actorId : actor?.role === 'customer' ? project.customerId === actorId : false
+  const effectiveRole = actorRole ?? (project.expertUserId === actorId ? 'expert' : 'customer')
+  const allowedActor = effectiveRole === 'expert'
+    ? project.expertUserId === actorId && userHasRole(actor, 'expert')
+    : project.customerId === actorId && userHasRole(actor, 'customer')
   if (!allowedActor) return { error: 'این حساب در دمو به این پروژه دسترسی ندارد.' }
   const nextStatus = update.status
   if (nextStatus && !allowedTransitions[project.status]?.includes(nextStatus)) return { error: 'این تغییر وضعیت در مسیر پروژه مجاز نیست.' }
   const expertTransitions = ['accepted', 'in_progress', 'cancelled']
   const customerTransitions = ['waiting_customer', 'revision_requested', 'completed']
-  if (nextStatus && (actor.role === 'expert' ? !expertTransitions.includes(nextStatus) : !customerTransitions.includes(nextStatus))) return { error: 'نقش این حساب اجازهٔ این تغییر وضعیت را ندارد.' }
+  if (nextStatus && (effectiveRole === 'expert' ? !expertTransitions.includes(nextStatus) : !customerTransitions.includes(nextStatus))) return { error: 'نقش این حساب اجازهٔ این تغییر وضعیت را ندارد.' }
   Object.assign(project, update)
   if (activityText) project.activity = [{ id: `activity-${Date.now()}`, text: activityText, createdAt: new Date().toISOString() }, ...(project.activity ?? [])]
   return saveDatabase(db) ? { project } : { error: 'تغییرات ذخیره نشد.' }

@@ -1,82 +1,234 @@
-import { useMemo, useState } from 'react'
-import ReviewerCard from '../components/ReviewerCard.jsx'
-import RequestForm from '../components/RequestForm.jsx'
-import ProjectWorkspace from '../components/ProjectWorkspace.jsx'
-import SubscriptionPlans from '../components/SubscriptionPlans.jsx'
-import DemoProfileSettings from '../components/DemoProfileSettings.jsx'
-import { categories, reviewers } from '../data/reviewers.js'
-import { addProjectDeliverable, addProjectMessage, createProject, getCreditBalance, getDatabase, rateProject, requestRevision, updateProject } from '../utils/storage.js'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import BackendProjectCard from '../components/BackendProjectCard.jsx'
+import BackendRequestForm from '../components/BackendRequestForm.jsx'
+import { createDemoSubscription, listError, loadWorkspaceData, markNotificationRead } from '../services/marketplace.js'
+import { authCollection, pb } from '../services/pocketbase.js'
+import { formatToman, getPlanById, getPlansForRole } from '../data/subscriptionPlans.js'
 
-const specialties = [...new Set(reviewers.map((reviewer) => reviewer.specialty))]
-const genres = [...new Set(reviewers.flatMap((reviewer) => reviewer.genres))]
-const services = [...new Set(reviewers.flatMap((reviewer) => reviewer.services))]
-export default function MvpPage() {
-  const [database, setDatabase] = useState(getDatabase)
-  const [personaId, setPersonaId] = useState(() => window.localStorage.getItem('trackreview.demo.persona.v1') || 'artist-demo')
-  const [categoryFilter, setCategoryFilter] = useState('all')
-  const [specialtyFilter, setSpecialtyFilter] = useState('all')
-  const [genreFilter, setGenreFilter] = useState('all')
-  const [serviceFilter, setServiceFilter] = useState('all')
+const headings = {
+  artist: {
+    dashboard: ['خلاصهٔ کار هنرمند', 'پروژه‌ها، پیام‌ها و اعتبارت از پایگاه داده خوانده می‌شوند.'],
+    projects: ['پروژه‌های من', 'درخواست‌ها، فایل‌ها، پیام‌ها و فیدبک‌های ذخیره‌شده.'],
+    experts: ['پیداکردن متخصص', 'پروفایل‌های واقعی پایگاه داده را ببین و پروژه بساز.'],
+    subscription: ['اشتراک و اعتبار', 'پلن، اعتبار پروژه و تراکنش‌های آزمایشی حساب.'],
+    settings: ['تنظیمات حساب', 'اطلاعات حساب PocketBase و پروفایل هنرمند.'],
+  },
+  expert: {
+    dashboard: ['خلاصهٔ کار متخصص', 'درخواست‌ها، پروژه‌ها و اعلان‌های پایگاه داده.'],
+    requests: ['درخواست‌های دریافتی', 'درخواست مستقیم یا پروژه‌های عمومی بازارگاه.'],
+    projects: ['پروژه‌های من', 'پروژه‌های پذیرفته‌شده و تکمیل‌شده.'],
+    profile: ['پروفایل حرفه‌ای', 'اطلاعاتی که هنرمندان در بازارگاه می‌بینند.'],
+    subscription: ['پلن متخصص', 'پلن رایگان متخصص کامل است؛ پلن‌های پولی اختیاری و آزمایشی‌اند.'],
+    earnings: ['درآمد نمایشی', 'هیچ وجه یا پرداخت واقعی ثبت نمی‌شود.'],
+    settings: ['تنظیمات حساب', 'اطلاعات حساب PocketBase و پروفایل متخصص.'],
+  },
+}
+
+const notificationTypes = {
+  direct_request: { icon: '♫', label: 'درخواست پروژه', tone: 'request' },
+  new_offer: { icon: '↗', label: 'پیشنهاد تازه', tone: 'offer' },
+  offer_accepted: { icon: '✓', label: 'پیشنهاد پذیرفته شد', tone: 'success' },
+  offer_rejected: { icon: '↗', label: 'وضعیت پیشنهاد', tone: 'muted' },
+  new_message: { icon: '…', label: 'پیام تازه', tone: 'message' },
+  project_delivered: { icon: '✓', label: 'فیدبک آماده است', tone: 'success' },
+  status_changed: { icon: '↻', label: 'تغییر وضعیت', tone: 'status' },
+}
+
+function notificationTime(value) {
+  return new Date(value).toLocaleString('fa-IR', { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+function ServiceProfile({ profile, selected, onSelect }) {
+  const services = Array.isArray(profile.services) && profile.services.length ? profile.services : Object.keys(profile.service_prices ?? {})
+  const specialties = profile.specialties ?? []
+  const genres = Array.isArray(profile.music_genres) ? profile.music_genres : []
+  const portfolio = Array.isArray(profile.portfolio_items) ? profile.portfolio_items : []
+  return <article className="reviewer-card backend-reviewer-card">
+    <div className="reviewer-topline"><div className="reviewer-avatar lilac">{profile.display_name.slice(0, 1)}</div><div className="reviewer-identity"><h3>{profile.display_name}</h3><span>{profile.professional_title || 'متخصص بازخورد موسیقی'}</span></div><span className={`availability ${profile.accepting_requests ? 'available' : 'busy'}`}><i />{profile.accepting_requests ? 'در حال پذیرش' : 'فعلاً مشغول'}</span></div>
+    <div className="reviewer-facts"><span>{specialties.join('، ') || 'تخصص ثبت نشده'}</span><span>{profile.biography || 'توضیحی ثبت نشده است.'}</span><span>سبک‌ها: {genres.join('، ') || 'ثبت نشده'}</span><span>نمونه‌کار: {portfolio.join('، ') || 'ثبت نشده'}</span><span>پروژهٔ تکمیل‌شده: {profile.completed_projects || 0}</span><span>امتیاز ذخیره‌شده: {Number(profile.average_rating || 0) ? `${profile.average_rating} از ۵` : 'هنوز امتیازی ثبت نشده'}</span></div>
+    <div className="backend-service-prices">{services.length ? services.map((name) => <span key={name}>{name}</span>) : <span>خدمت‌ها در پروفایل ثبت نشده</span>}</div>
+    <button className={`button ${selected ? 'button-primary' : 'button-quiet'}`} disabled={!profile.accepting_requests} onClick={() => onSelect(profile)}>{profile.accepting_requests ? selected ? 'برای درخواست انتخاب شده' : 'ثبت درخواست مستقیم' : 'درخواست نمی‌پذیرد'}</button>
+  </article>
+}
+
+function ExpertProfileEditor({ profile, user, onSaved, onNotice }) {
+  const [title, setTitle] = useState(profile?.professional_title ?? '')
+  const [bio, setBio] = useState(profile?.biography ?? '')
+  const [genres, setGenres] = useState(Array.isArray(profile?.music_genres) ? profile.music_genres.join('، ') : '')
+  const [specialties, setSpecialties] = useState((profile?.specialties ?? []).join(', '))
+  const [portfolio, setPortfolio] = useState(Array.isArray(profile?.portfolio_items) ? profile.portfolio_items.join('\n') : '')
+  const [services, setServices] = useState(Array.isArray(profile?.services) ? profile.services.join(', ') : Object.keys(profile?.service_prices ?? {}).join(', '))
+  const [accepting, setAccepting] = useState(Boolean(profile?.accepting_requests))
+  const [visibility, setVisibility] = useState(profile?.profile_visibility ?? 'private')
+  const [busy, setBusy] = useState(false)
+
+  async function save(event) {
+    event.preventDefault()
+    const allowedSpecialties = new Set(['Mixing', 'Mastering', 'Vocal', 'Bass', 'Kick', 'EQ', 'Stereo', 'Arrangement', 'Other'])
+    const specialtyValues = specialties.split(',').map((item) => item.trim()).filter(Boolean)
+    if (specialtyValues.some((item) => !allowedSpecialties.has(item))) return onNotice('تخصص‌ها باید از این مقدارها باشند: Mixing, Mastering, Vocal, Bass, Kick, EQ, Stereo, Arrangement, Other.', 'error')
+    const serviceValues = [...new Set(services.split(/[،,]/).map((item) => item.trim()).filter(Boolean))]
+    setBusy(true)
+    const payload = { user: user.id, display_name: user.display_name, professional_title: title.trim(), biography: bio.trim(), music_genres: genres.split(/[،,]/).map((item) => item.trim()).filter(Boolean), specialties: specialtyValues, services: serviceValues, portfolio_items: portfolio.split('\n').map((item) => item.trim()).filter(Boolean), accepting_requests: accepting, profile_visibility: visibility }
+    try {
+      if (profile?.id) await pb.collection('expert_profiles').update(profile.id, payload)
+      else await pb.collection('expert_profiles').create(payload)
+      onNotice('پروفایل در پایگاه داده ذخیره شد.')
+      await onSaved()
+    } catch (error) { onNotice(listError(error), 'error') } finally { setBusy(false) }
+  }
+
+  return <form className="settings-panel backend-profile-form" onSubmit={save}><h2>ویرایش پروفایل متخصص</h2><p>عنوان، تخصص‌ها، خدمات و نمونه‌کارت را ویرایش کن. عمومی‌بودن پروفایل و پذیرش درخواست را جداگانه روشن می‌کنی.</p><div className="backend-form-grid"><label className="field"><span>عنوان حرفه‌ای</span><input required maxLength="120" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="مثلاً مهندس میکس" /></label><label className="field"><span>تخصص‌ها (با ویرگول انگلیسی جدا کن)</span><input value={specialties} onChange={(event) => setSpecialties(event.target.value)} placeholder="Mixing, Mastering" /></label><label className="field backend-field-wide"><span>معرفی</span><textarea maxLength="5000" rows="4" value={bio} onChange={(event) => setBio(event.target.value)} /></label><label className="field"><span>سبک‌های موسیقی (با ویرگول جدا کن)</span><input value={genres} onChange={(event) => setGenres(event.target.value)} placeholder="پاپ، هیپ‌هاپ" /></label><label className="field backend-field-wide"><span>خدمات قابل ارائه (با ویرگول جدا کن)</span><input value={services} onChange={(event) => setServices(event.target.value)} placeholder="میکس، مسترینگ" /></label><label className="field backend-field-wide"><span>نمونه‌کارها (هر مورد در یک خط)</span><textarea rows="3" value={portfolio} onChange={(event) => setPortfolio(event.target.value)} placeholder="نمونهٔ تعادل کیک و بیس" /></label><label className="field"><span>نمایش در بازارگاه</span><select value={visibility} onChange={(event) => setVisibility(event.target.value)}><option value="private">خصوصی</option><option value="public">عمومی</option></select></label><label className="field"><span><input type="checkbox" checked={accepting} onChange={(event) => setAccepting(event.target.checked)} /> درخواست جدید می‌پذیرم</span></label></div><button className="button button-primary" disabled={busy}>{busy ? 'در حال ذخیره…' : 'ذخیرهٔ پروفایل'}</button></form>
+}
+
+function DemoPlans({ data, userId, role, onNotice, onRefresh }) {
+  const active = data.activeSubscription
+  const [busy, setBusy] = useState(false)
+  const plans = getPlansForRole(role)
+  const activePlan = getPlanById(active?.plan_id)
+  const [selected, setSelected] = useState('')
+  const nextPlans = plans.filter((plan) => plan.monthlyPrice > 0 && (!activePlan || plan.rank > activePlan.rank))
+  const selectedPlan = plans.find((plan) => plan.id === selected) ?? nextPlans[0] ?? null
+
+  async function buy() {
+    if (!selectedPlan || busy) return
+    setBusy(true)
+    const idempotencyKey = globalThis.crypto?.randomUUID?.() ?? `demo-plan-${userId}-${Date.now()}`
+    try {
+      const result = await createDemoSubscription(selectedPlan.id, idempotencyKey)
+      if (result.error) return onNotice(listError(result.error), 'error')
+      onNotice(result.alreadyProcessed ? 'این تراکنش قبلاً ثبت شده بود.' : `پرداخت آزمایشی ثبت شد؛ پلن ${selectedPlan.name} تا ۳۰ روز فعال است. هیچ وجهی دریافت نشد.`)
+      await onRefresh()
+    } finally { setBusy(false) }
+  }
+  return <section className="subscription-section backend-subscription"><div className="section-heading"><div><div className="eyebrow">{role === 'artist' ? 'پلن هنرمند' : 'پلن متخصص'} · پرداخت آزمایشی</div><h2>{role === 'artist' ? 'برای هر پروژه یک اعتبار مصرف می‌شود.' : 'پلن رایگان متخصص هم برای کار کامل است.'}</h2><p>{role === 'artist' ? 'اعتبار ماهانه در PocketBase نگهداری می‌شود؛ پیام، اصلاح و پذیرش پیشنهاد اعتبار اضافه نمی‌خواهد.' : 'پلن‌های پولی متخصص اختیاری‌اند و دریافت درخواست یا تکمیل پروژه را محدود نمی‌کنند.'}</p></div><div className="credit-balance"><span>{role === 'artist' ? 'اعتبار پروژهٔ باقی‌مانده' : 'پلن فعلی'}</span><strong>{role === 'artist' ? active?.credits_remaining ?? 0 : active?.plan_name ?? 'رایگان'}</strong>{active && <small>اعتبار ماهانه: {active.monthly_project_credits ?? 0} · پایان دوره: {active.plan_id.endsWith('_free') ? 'بدون هزینه' : new Date(active.expires_at).toLocaleDateString('fa-IR')}</small>}</div></div>
+    <div className={`plan-grid ${role === 'expert' ? 'expert-plan-grid' : ''}`}>{plans.map((plan) => {
+      const isCurrent = active?.plan_id === plan.id
+      const canUpgrade = plan.monthlyPrice > 0 && (!activePlan || plan.rank > activePlan.rank)
+      const isSelected = selectedPlan?.id === plan.id
+      return <article key={plan.id} className={`plan-card ${plan.featured ? 'plan-featured' : ''} ${isSelected ? 'plan-selected' : ''}`}>
+        {plan.featured && <span className="plan-badge">محبوب‌ترین</span>}
+        {isCurrent && <span className="plan-badge current-plan-badge">پلن فعلی</span>}
+        <h3>{plan.name}</h3><strong className="plan-price">{plan.monthlyPrice ? `${formatToman(plan.monthlyPrice)} تومان` : 'رایگان'}{plan.monthlyPrice > 0 && <small> / ماه</small>}</strong>
+        <p className="plan-credit">{role === 'artist' ? `${plan.credits} اعتبار پروژه در هر دوره` : plan.projects}</p>
+        <ul>{plan.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>
+        <button type="button" className={isSelected ? 'button button-primary' : 'button button-quiet'} disabled={!canUpgrade} onClick={() => setSelected(plan.id)}>{isCurrent ? 'پلن فعلی' : canUpgrade ? isSelected ? 'انتخاب شده' : 'انتخاب برای ارتقا' : 'برای ارتقا مناسب نیست'}</button>
+      </article>
+    })}</div>
+    <div className="simulated-checkout"><div><span className="demo-stamp">DEMO · پرداخت آزمایشی</span><h3>تأیید پلن «{selectedPlan?.name ?? active?.plan_name ?? '—'}»</h3><p>پس از تأیید، دورهٔ ۳۰روزه و تراکنش دمو در پایگاه داده ثبت می‌شود. در ارتقا، اعتبار باقی‌ماندهٔ دورهٔ قبلی منتقل نمی‌شود. تمدید خودکار نداریم.</p></div><button className="button button-primary" disabled={busy || !selectedPlan} onClick={buy}>{busy ? 'در حال ثبت…' : selectedPlan ? 'تأیید پرداخت آزمایشی' : 'پلن بالاتری برای انتخاب نیست'}</button></div>
+    <h3 className="backend-ledger-heading">تاریخچهٔ اشتراک و اعتبار</h3>{data.transactions.length ? <div className="backend-ledger">{data.transactions.map((item) => <p key={item.id}><span>{item.description}{item.amount_toman > 0 && <small> · مبلغ شبیه‌سازی‌شده: {formatToman(item.amount_toman)} تومان</small>}</span><strong className={item.amount < 0 ? 'credit-negative' : ''}>{role === 'artist' ? `${item.amount > 0 ? `+${item.amount}` : item.amount} اعتبار پروژه` : item.plan_id ? getPlanById(item.plan_id)?.name ?? 'تراکنش پلن متخصص' : 'تراکنش اشتراک'}</strong><small>{new Date(item.created).toLocaleDateString('fa-IR')}</small></p>)}</div> : <p className="empty-inline">هنوز تراکنش اشتراکی یا اعتباری ثبت نشده است.</p>}
+  </section>
+}
+
+export default function MvpPage({ userId, workspace, section, projectId = '' }) {
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [notice, setNotice] = useState(null)
+  const [selectedExpert, setSelectedExpert] = useState(null)
   const [search, setSearch] = useState('')
-  const [selectedReviewerId, setSelectedReviewerId] = useState(null)
-  const [message, setMessage] = useState('')
-  const [messageKind, setMessageKind] = useState('success')
-  const currentUser = database.users.find((user) => user.id === personaId) ?? database.users[0]
-  const balance = getCreditBalance(database, currentUser.id)
-  const customerProjects = database.projects.filter((project) => project.customerId === currentUser.id)
-  const expertProjects = database.projects.filter((project) => project.expertUserId === currentUser.id)
-  const visibleReviewers = useMemo(() => reviewers.filter((reviewer) =>
-    (specialtyFilter === 'all' || reviewer.specialty === specialtyFilter)
-    && (categoryFilter === 'all' || reviewer.categories.includes(categoryFilter))
-    && (genreFilter === 'all' || reviewer.genres.includes(genreFilter))
-    && (serviceFilter === 'all' || reviewer.services.includes(serviceFilter))
-    && (!search || `${reviewer.name} ${reviewer.role} ${reviewer.experience} ${reviewer.genres.join(' ')}`.toLowerCase().includes(search.toLowerCase())),
-  ), [categoryFilter, specialtyFilter, genreFilter, serviceFilter, search])
+  const [specialtyFilter, setSpecialtyFilter] = useState('all')
 
-  function refresh() { setDatabase(getDatabase()) }
-  function showResult(result, success) {
-    setMessage(result?.error || result?.message || success)
-    setMessageKind(result?.error ? 'error' : 'success')
-    refresh()
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    setLoadError('')
+    try { setData(await loadWorkspaceData(workspace, userId)) } catch (error) { setLoadError(listError(error)) } finally { setLoading(false) }
+  }, [userId, workspace])
+  const showNotice = useCallback((message, kind = 'success') => setNotice({ message, kind }), [])
+
+  useEffect(() => { void Promise.resolve().then(refresh) }, [refresh])
+  useEffect(() => {
+    let unsubscribe
+    pb.collection('notifications').subscribe('*', () => refresh()).then((remove) => { unsubscribe = remove }).catch(() => showNotice('اتصال زندهٔ اعلان‌ها برقرار نشد؛ داده‌ها با Refresh به‌روز می‌شوند.', 'error'))
+    return () => { if (unsubscribe) unsubscribe() }
+  }, [refresh, showNotice])
+
+  const user = data?.user ?? pb.authStore.model
+  const titleDescription = headings[workspace]?.[section] ?? headings[workspace].dashboard
+  const projects = data?.projects ?? []
+  const ownProjects = isProjectOwnerList(projects, workspace, userId)
+  const activeProjects = ownProjects.filter((item) => !['completed', 'cancelled', 'rejected'].includes(item.status))
+  const pendingDirect = projects.filter((item) => item.selected_expert === userId && item.status === 'pending')
+  const openRequests = projects.filter((item) => item.request_type === 'open' && item.status === 'pending' && !item.selected_expert)
+  const completed = ownProjects.filter((item) => item.status === 'completed')
+  const canOfferPublicRequests = Boolean(data?.ownExpertProfile?.profile_visibility === 'public' && data?.ownExpertProfile?.accepting_requests)
+  const unreadNotifications = (data?.notifications ?? []).filter((item) => !item.is_read).length
+  const filteredExperts = useMemo(() => (data?.expertProfiles ?? []).filter((profile) =>
+    (profile.profile_visibility === 'public')
+    && (specialtyFilter === 'all' || (profile.specialties ?? []).includes(specialtyFilter))
+    && (!search || `${profile.display_name} ${profile.professional_title} ${profile.biography} ${(profile.specialties ?? []).join(' ')} ${(profile.music_genres ?? []).join(' ')}`.toLowerCase().includes(search.toLowerCase()))
+  ), [data?.expertProfiles, search, specialtyFilter])
+
+  function createdNotice(message) { showNotice(message); refresh() }
+
+  async function readNotification(item) {
+    const result = await markNotificationRead(item)
+    if (result?.error) return showNotice(listError(result.error), 'error')
+    await refresh()
   }
-  function createRequest(request) {
-    const result = createProject(request)
-    const success = result.alreadyProcessed
-      ? `درخواست «${request.track}» قبلاً ثبت شده بود؛ اعتبار دوباره کسر نشد.`
-      : `درخواست «${request.track}» ثبت و اعتبار لازم از حساب آزمایشی کم شد.`
-    showResult(result, success)
-    return result
+
+  async function saveSettings(event) {
+    event.preventDefault()
+    try {
+      const updated = await pb.collection(authCollection).update(user.id, { display_name: event.currentTarget.display_name.value.trim() })
+      pb.authStore.save(pb.authStore.token, updated)
+      showNotice('نام نمایشی حساب در PocketBase به‌روز شد.')
+      await refresh()
+    } catch (error) { showNotice(listError(error), 'error') }
   }
-  function changeStatus(projectId, status, activity) { showResult(updateProject(projectId, { status }, activity, currentUser.id), 'وضعیت پروژه تغییر کرد.') }
-  function sendMessage(projectId, text) { showResult(addProjectMessage(projectId, currentUser.id, text), 'پیام این پروژه در مرورگر ذخیره شد.') }
-  function deliver(projectId, text) { showResult(addProjectDeliverable(projectId, currentUser.id, text), 'فیدبک به پروژه افزوده شد.') }
-  function revise(projectId, text) { showResult(requestRevision(projectId, currentUser.id, text), 'درخواست بازبینی به متخصص فرستاده شد.') }
-  function rate(projectId, score) { showResult(rateProject(projectId, currentUser.id, score), 'امتیاز ثبت شد و پروژه تکمیل شد.') }
-  const shownProjects = currentUser.role === 'customer' ? customerProjects : expertProjects
 
-  return <>
-    <section className="product-hero section-wrap">
-      <div><div className="eyebrow"><span className="eyebrow-dot" /> TrackReview · محیط محصول</div><h1>موسیقی تو،<br /><span>شایسته‌ی نقدی فراتر از یک نظر ساده است.</span></h1><p>متخصص مناسب را پیدا کن، درخواستت را با جزئیات ثبت کن و مسیر هر ترک را از شروع بررسی تا فیدبک و بازبینی در فضای کاری همان پروژه دنبال کن.</p><div className="product-hero-actions"><a className="button button-primary" href="#reviewers">جست‌وجوی متخصص‌ها <span aria-hidden="true">↓</span></a><a className="button button-quiet" href="#plans">دیدن طرح‌های دمو</a></div><small className="demo-warning">نمونهٔ دانشگاهی · خرید، اعتبار و نقش‌ها شبیه‌سازی شده‌اند؛ اطلاعات فقط در همین مرورگر نگهداری می‌شود.</small></div>
-      <div className="product-hero-note"><span className="note-index">TRACK → REVIEW → REFINE</span><div className="note-wave"><i /><i /><i /><i /><i /><i /><i /><i /><i /></div><strong>هر ترک، یک پروژه‌ی روشن.<br />هر فیدبک، قدم بعدی تو.</strong><span>کشف متخصص، مدیریت پروژه و بازخورد ساختاریافته در یک مسیر.</span></div>
-    </section>
+  if (loading && !data) return <div className="workspace-page"><section className="workspace-page-heading"><h1>در حال اتصال به پایگاه داده…</h1><p>اطلاعات از PocketBase خوانده می‌شود.</p></section></div>
+  if (loadError && !data) return <div className="workspace-page"><section className="empty-state backend-error-state"><span className="empty-icon">!</span><h1>ارتباط با PocketBase برقرار نشد</h1><p>{loadError}</p><p>در پوشهٔ پروژه `pocketbase.exe serve` و در ترمینال دیگر `npm run dev` را اجرا کن. اگر نخستین بار است، seed را طبق README انجام بده.</p><button className="button button-primary" onClick={refresh}>تلاش دوباره</button></section></div>
+  if (!data || !user) return <div className="workspace-page"><section className="empty-state"><h1>دادهٔ حساب پیدا نشد</h1><button className="button button-primary" onClick={refresh}>بارگذاری دوباره</button></section></div>
 
-    <section className="dashboard-section section-wrap" id="dashboard">
-      <div className="section-heading"><div><div className="eyebrow">محیط کار نقش‌محور · هویت نمایشی</div><h2>{currentUser.role === 'customer' ? 'میز کار هنرمند' : 'میز کار متخصص'}</h2><p>{currentUser.role === 'customer' ? 'اعتبار، اشتراک و پروژه‌های ثبت‌شدهٔ هنرمند را دنبال کن.' : 'درخواست‌های رسیده، پروژه‌های فعال و سابقهٔ فیدبک را ببین.'}</p></div><label className="role-switch">آزمایش با نقش<select value={personaId} onChange={(event) => { setPersonaId(event.target.value); window.localStorage.setItem('trackreview.demo.persona.v1', event.target.value); setMessage('') }}>{database.users.map((user) => <option key={user.id} value={user.id}>{user.name} · {user.role === 'customer' ? 'هنرمند' : 'متخصص'}</option>)}</select></label></div>
-      {message && <div className={`success-banner ${messageKind === 'error' ? 'error-banner' : ''}`} role={messageKind === 'error' ? 'alert' : 'status'}><div><strong>{message}</strong><p>وضعیت پایگاه دادهٔ نمایشی در LocalStorage همین مرورگر به‌روز شد.</p></div><button type="button" onClick={() => setMessage('')} aria-label="بستن پیام">×</button></div>}
-      {currentUser.role === 'customer' ? <div className="dashboard-stats"><article><span>اعتبار آزمایشی مانده</span><strong>{balance}</strong></article><article><span>پروژه‌های فعال</span><strong>{customerProjects.filter((project) => !['completed', 'cancelled'].includes(project.status)).length}</strong></article><article><span>فیدبک‌های تحویل‌شده</span><strong>{customerProjects.filter((project) => ['delivered', 'completed'].includes(project.status)).length}</strong></article><article><span>تکمیل‌شده</span><strong>{customerProjects.filter((project) => project.status === 'completed').length}</strong></article></div> : <div className="dashboard-stats"><article><span>درخواست‌های تازه</span><strong>{expertProjects.filter((project) => project.status === 'pending').length}</strong></article><article><span>در حال بررسی</span><strong>{expertProjects.filter((project) => ['accepted', 'in_progress', 'revision_requested'].includes(project.status)).length}</strong></article><article><span>فیدبک تحویل‌شده</span><strong>{expertProjects.filter((project) => ['delivered', 'completed'].includes(project.status)).length}</strong></article><article><span>میانگین امتیاز در این مرورگر</span><strong>{(() => { const scores = expertProjects.filter((project) => project.rating).map((project) => project.rating); return scores.length ? (scores.reduce((sum, score) => sum + score, 0) / scores.length).toFixed(1) : '—' })()}</strong></article></div>}
-      <DemoProfileSettings key={currentUser.id} user={currentUser} onSaved={() => { refresh(); setMessage('پروفایل نمایشی به‌روز شد.') }} />
-      {currentUser.role === 'expert' && <div className="expert-profile-panel"><div><span className="eyebrow">پروفایل و نمونه‌کار · دادهٔ ساختگی</span><h3>{reviewers.find((item) => item.id === currentUser.reviewerId)?.name}</h3><p>{reviewers.find((item) => item.id === currentUser.reviewerId)?.experience}</p></div><div><strong>خدمت‌ها و سبک‌ها</strong><p>{reviewers.find((item) => item.id === currentUser.reviewerId)?.services.join('، ')} · {reviewers.find((item) => item.id === currentUser.reviewerId)?.genres.join('، ')}</p></div><div><strong>نمونه‌ها</strong><p>{reviewers.find((item) => item.id === currentUser.reviewerId)?.portfolio.join('، ')}</p></div><small>درآمد و پرداخت متخصص در این نسخه ثبت نمی‌شود؛ نقش‌ها ورود یا مجوز واقعی ندارند.</small></div>}
-      <div className="project-list-heading"><h3>{currentUser.role === 'customer' ? 'درخواست‌ها و پروژه‌های من' : 'درخواست‌های ورودی و پروژه‌ها'}</h3><span>{currentUser.role === 'customer' ? `مانده: ${balance} اعتبار آزمایشی` : 'نمای متخصص فقط درخواست‌های پیوندخورده به همین حساب نمایشی را نشان می‌دهد.'}</span></div>
-      {shownProjects.length ? <div className="workspace-list">{shownProjects.map((project) => <ProjectWorkspace key={project.id} project={project} currentUser={currentUser} users={database.users} reviewer={reviewers.find((item) => item.id === project.reviewerId)} onMessage={sendMessage} onDeliver={deliver} onRate={rate} onRevision={revise} onStatus={changeStatus} />)}</div> : <div className="empty-state"><span className="empty-icon">♫</span><h3>{currentUser.role === 'customer' ? 'هنوز پروژه‌ای ثبت نکرده‌ای' : 'هنوز درخواست ورودی نداری'}</h3><p>{currentUser.role === 'customer' ? 'ابتدا اعتبار آزمایشی فعال کن، سپس متخصص انتخاب کن و اولین پروژه را بساز.' : 'وقتی هنرمند در دمو این متخصص را انتخاب کند، درخواست در این فهرست دیده می‌شود.'}</p><a className="text-link" href={currentUser.role === 'customer' ? '#plans' : '#reviewers'}>{currentUser.role === 'customer' ? 'دیدن طرح‌های اعتبار ←' : 'دیدن پروفایل دمو ←'}</a></div>}
-    </section>
+  return <div className="workspace-page">
+    <section className="workspace-page-heading"><div><div className="eyebrow">{workspace === 'artist' ? 'فضای هنرمند' : 'فضای متخصص'} · دادهٔ زنده از PocketBase</div><h1>{titleDescription[0]}</h1><p>{titleDescription[1]}</p></div><span className="demo-stamp">حساب دمو · خرید پولی نیست</span></section>
+    {notice && <div className={`success-banner ${notice.kind === 'error' ? 'error-banner' : ''}`} role={notice.kind === 'error' ? 'alert' : 'status'}><div>{notice.message}</div><button type="button" aria-label="بستن پیام" onClick={() => setNotice(null)}>×</button></div>}
+    {loadError && <div className="success-banner error-banner" role="alert">بخشی از داده‌ها بارگذاری نشد: {loadError}<button onClick={refresh}>تلاش دوباره</button></div>}
 
-    {currentUser.role === 'customer' && <SubscriptionPlans database={database} user={currentUser} balance={balance} onActivated={refresh} />}
+    {section === 'dashboard' && <>
+      {workspace === 'artist' ? <div className="dashboard-stats"><article><span>اعتبار پروژه</span><strong>{data.activeSubscription?.credits_remaining ?? 0}</strong></article><article><span>پروژه‌های فعال</span><strong>{activeProjects.length}</strong></article><article><span>فیدبک تحویل‌شده</span><strong>{ownProjects.filter((item) => ['delivered', 'completed'].includes(item.status)).length}</strong></article><article><span>اعلان خوانده‌نشده</span><strong>{unreadNotifications}</strong></article></div>
+        : <div className="dashboard-stats"><article><span>درخواست مستقیم تازه</span><strong>{pendingDirect.length}</strong></article><article><span>پروژهٔ عمومی قابل پیشنهاد</span><strong>{openRequests.length}</strong></article><article><span>پروژه‌های فعال من</span><strong>{activeProjects.length}</strong></article><article><span>پروژهٔ تکمیل‌شده</span><strong>{completed.length}</strong></article></div>}
+      <section className="backend-notifications"><div className="project-list-heading"><h2>اعلان‌های اخیر</h2><span>{unreadNotifications} خوانده‌نشده</span></div>{data.notifications.length ? <div className="backend-notification-grid">{data.notifications.slice(0, 5).map((item) => {
+        const meta = notificationTypes[item.type] ?? { icon: '♪', label: 'به‌روزرسانی', tone: 'status' }
+        const projectSection = workspace === 'expert' && openRequests.some((project) => project.id === item.project) ? 'requests' : 'projects'
+        return <article className={`backend-notification ${item.is_read ? 'is-read' : 'unread'}`} key={item.id}>
+          <span className={`notification-icon tone-${meta.tone}`} aria-hidden="true">{meta.icon}</span>
+          <div className="notification-content">
+            <div className="notification-topline"><span className={`notification-kind tone-${meta.tone}`}>{meta.label}</span><time>{notificationTime(item.created)}</time></div>
+            <strong>{item.title}</strong>
+            {item.description && <p>{item.description}</p>}
+            <div className="notification-actions">
+              {item.project && <a className="text-link" href={`#/${workspace}/${projectSection}/${item.project}`} onClick={() => { if (!item.is_read) void readNotification(item) }}>مشاهدهٔ پروژه ←</a>}
+              {!item.is_read && <button className="notification-read-button" onClick={() => readNotification(item)}>خواندم</button>}
+            </div>
+          </div>
+          {!item.is_read && <span className="notification-unread-dot" aria-label="خوانده‌نشده" />}
+        </article>
+      })}</div> : <p className="empty-inline">اعلانی نداریم.</p>}</section>
+      <div className="project-list-heading"><h2>پروژه‌های اخیر</h2><a className="text-link" href={`#/${workspace}/${workspace === 'artist' ? 'projects' : 'requests'}`}>مشاهدهٔ همه ←</a></div>{ownProjects.slice(0, 2).map((project) => <BackendProjectCard key={project.id} project={project} workspace={workspace} onRefresh={refresh} onNotice={showNotice} />)}{!ownProjects.length && <div className="empty-state"><h3>هنوز پروژه‌ای نداری</h3><p>پروژه‌ها بعد از ثبت، در این صفحه از پایگاه داده بارگذاری می‌شوند.</p></div>}
+    </>}
 
-    <section className="marketplace-section section-wrap" id="reviewers">
-      <div className="section-heading"><div><div className="eyebrow">بازارگاه متخصص‌ها · دادهٔ ساختگی</div><h2>متخصصی را پیدا کن که به نیاز کارت می‌خورد.</h2><p>پروفایل، سبک‌ها، خدمت‌ها و نمونه‌های ساختگی را مقایسه کن؛ امتیاز فقط از پروژه‌های همین مرورگر به‌دست می‌آید.</p></div><div className="demo-stamp">پروفایل‌های دمو <span>✳</span></div></div>
-      <div className="filter-row"><label>جست‌وجو<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="نام، تخصص یا سبک" /></label><label>موضوع بازخورد<select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}><option value="all">همهٔ موضوع‌ها</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}</select></label><label>تخصص متخصص<select value={specialtyFilter} onChange={(event) => setSpecialtyFilter(event.target.value)}><option value="all">همهٔ تخصص‌ها</option>{specialties.map((specialty) => <option key={specialty} value={specialty}>{categories.find((item) => item.id === specialty)?.label ?? specialty}</option>)}</select></label><label>سبک<select value={genreFilter} onChange={(event) => setGenreFilter(event.target.value)}><option value="all">همهٔ سبک‌ها</option>{genres.map((genre) => <option key={genre}>{genre}</option>)}</select></label><label>خدمت<select value={serviceFilter} onChange={(event) => setServiceFilter(event.target.value)}><option value="all">همهٔ خدمت‌ها</option>{services.map((service) => <option key={service}>{service}</option>)}</select></label><span className="filter-count">{visibleReviewers.length} متخصص</span></div>
-      {visibleReviewers.length ? <div className="reviewer-grid">{visibleReviewers.map((reviewer) => <ReviewerCard key={reviewer.id} reviewer={reviewer} categoryLabel={categories.find((item) => item.id === reviewer.specialty)?.label ?? 'بازخورد موسیقی'} selected={selectedReviewerId === reviewer.id} rating={database.projects.filter((project) => project.reviewerId === reviewer.id && project.rating).map((project) => project.rating)} onSelect={(id) => { setSelectedReviewerId((current) => current === id ? null : id); window.location.hash = 'request' }} />)}</div> : <div className="empty-state"><h3>متخصصی با این مشخصات پیدا نشد</h3><button className="text-button" onClick={() => { setSearch(''); setCategoryFilter('all'); setSpecialtyFilter('all'); setGenreFilter('all'); setServiceFilter('all') }}>پاک‌کردن جست‌وجو و فیلتر</button></div>}
-    </section>
-    {currentUser.role === 'customer' && <section className="request-area section-wrap" id="request"><div className="request-intro"><div className="step-number">01</div><div><div className="eyebrow">شروع یک پروژه</div><h2>ترک و نیازت را معرفی کن.</h2><p>هزینهٔ اعتبار پیش از ثبت نمایش داده می‌شود؛ اگر اعتبار کافی نباشد، ثبت درخواست انجام نمی‌شود.</p></div></div><RequestForm reviewer={reviewers.find((item) => item.id === selectedReviewerId) ?? null} currentUser={currentUser} balance={balance} onSaved={createRequest} /></section>}
-  </>
+    {(section === 'projects' || section === 'requests') && <>
+      {workspace === 'expert' && section === 'requests' && <section className="backend-project-block"><div className="project-list-heading"><h2>درخواست‌های مستقیم</h2><span>{pendingDirect.length}</span></div>{pendingDirect.filter((project) => !projectId || project.id === projectId).map((project) => <BackendProjectCard key={project.id} project={project} workspace={workspace} onRefresh={refresh} onNotice={showNotice} />)}{!pendingDirect.filter((project) => !projectId || project.id === projectId).length && <p className="empty-inline">درخواست مستقیم تازه‌ای نیست.</p>}</section>}
+      {workspace === 'expert' && section === 'requests' && <section className="backend-project-block"><div className="project-list-heading"><h2>بازارگاه درخواست‌های عمومی</h2><span>{openRequests.length}</span></div>{openRequests.filter((project) => !projectId || project.id === projectId).map((project) => <BackendProjectCard key={project.id} project={project} workspace={workspace} canOfferPublicRequests={canOfferPublicRequests} onRefresh={refresh} onNotice={showNotice} />)}{!openRequests.filter((project) => !projectId || project.id === projectId).length && <p className="empty-inline">درخواست عمومی متناسبی در بازارگاه نیست.</p>}</section>}
+      {workspace === 'artist' && section === 'requests' ? null : <section className="backend-project-block"><div className="project-list-heading"><h2>{section === 'requests' ? 'پروژه‌های تخصیص‌یافته' : 'پروژه‌های ثبت‌شده'}</h2><span>{ownProjects.length}</span></div>{ownProjects.filter((project) => !projectId || project.id === projectId).map((project) => <BackendProjectCard key={project.id} project={project} workspace={workspace} onRefresh={refresh} onNotice={showNotice} />)}{!ownProjects.filter((project) => !projectId || project.id === projectId).length && <div className="empty-state"><h3>پروژه‌ای برای نمایش نیست</h3><p>{workspace === 'artist' ? 'از بخش متخصصان درخواست تازه بساز.' : 'پذیرش درخواست‌ها و پیشنهادها در اینجا منعکس می‌شود.'}</p></div>}</section>}
+    </>}
+
+    {section === 'experts' && workspace === 'artist' && <>
+      <section className="marketplace-section workspace-marketplace"><div className="section-heading"><div><div className="eyebrow">بازارگاه PocketBase</div><h2>متخصصی را پیدا کن که با نیازت هماهنگ است.</h2><p>امتیاز و تعداد پروژه از نظرهای ثبت‌شده و پروژه‌های پایگاه داده محاسبه می‌شود.</p></div><span className="demo-stamp">پروفایل دمو با برچسب روشن</span></div>
+        <div className="filter-row"><label>جست‌وجو<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="نام، خدمت یا سبک" /></label><label>تخصص<select value={specialtyFilter} onChange={(event) => setSpecialtyFilter(event.target.value)}><option value="all">همهٔ تخصص‌ها</option>{[...new Set((data.expertProfiles ?? []).flatMap((item) => item.specialties ?? []))].map((item) => <option key={item}>{item}</option>)}</select></label><span className="filter-count">{filteredExperts.length} پروفایل</span></div>
+        <div className="reviewer-grid">{filteredExperts.map((profile) => <ServiceProfile key={profile.id} profile={profile} selected={selectedExpert?.id === profile.id} onSelect={(item) => { setSelectedExpert(item); document.getElementById('backend-request')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }} />)}</div>{!filteredExperts.length && <div className="empty-state"><h3>پروفایلی با این فیلتر نیست</h3><p>پاک کن فیلترها یا از راه پروژهٔ عمومی متخصص بگیر.</p></div>}
+      </section><section className="request-area workspace-request" id="backend-request"><BackendRequestForm experts={data.expertProfiles ?? []} balance={data.activeSubscription?.credits_remaining ?? 0} onCreated={createdNotice} /></section>
+    </>}
+
+    {section === 'subscription' && <DemoPlans data={data} userId={userId} role={workspace} onNotice={showNotice} onRefresh={refresh} />}
+    {section === 'profile' && workspace === 'expert' && <ExpertProfileEditor key={data.ownExpertProfile?.updated ?? data.ownExpertProfile?.id ?? 'new'} profile={data.ownExpertProfile} user={user} onSaved={refresh} onNotice={showNotice} />}
+    {section === 'earnings' && workspace === 'expert' && <div className="empty-state"><span className="empty-icon">◌</span><h2>پرداخت یا برداشت واقعی وجود ندارد</h2><p>{completed.length} پروژهٔ تکمیل‌شده در پایگاه داده ثبت شده است؛ این نسخه تسویه، کیف پول یا انتقال وجه ندارد.</p><span className="demo-stamp">درآمد مالی نمایشی هم ثبت نمی‌شود</span></div>}
+    {section === 'settings' && <form className="settings-panel" onSubmit={saveSettings}><h2>حساب PocketBase</h2><p>نام نمایشی در پایگاه داده ذخیره می‌شود. گذرواژه را از سمت PocketBase مدیریت کن؛ رمز واقعی را در حساب دمو استفاده نکن.</p><label className="field"><span>نام نمایشی</span><input name="display_name" defaultValue={user.display_name} required minLength="2" maxLength="100" /></label><button className="button button-primary">ذخیرهٔ نام</button>{workspace === 'expert' && data.ownExpertProfile && <a className="text-link" href="#/expert/profile">ویرایش اطلاعات تخصصی ←</a>}</form>}
+  </div>
+}
+
+function isProjectOwnerList(projects, workspace, userId) {
+  return workspace === 'artist' ? projects.filter((project) => project.artist === userId) : projects.filter((project) => project.selected_expert === userId)
 }
