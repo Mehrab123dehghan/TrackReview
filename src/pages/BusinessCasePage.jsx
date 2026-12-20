@@ -23,7 +23,23 @@ export default function BusinessCasePage() {
         <aside className="evidence-callout"><span className="callout-mark">i</span><div><strong>وضعیت شواهد</strong><p>این پروژه هنوز مصاحبه، نظرسنجی یا پژوهش بازار انجام نداده است. گزاره‌های بازار و کسب‌وکار در ادامه با برچسب «فرض» مشخص شده‌اند.</p></div></aside>
       </section>
 
-      <section className="business-section section-wrap">
+      <nav className="business-contents section-wrap" aria-label="راهنمای بخش‌های پروندهٔ تحلیلی">
+        <strong>در این پرونده</strong>
+        <div>
+          <a href="#problem">مسئله و مخاطب</a>
+          <a href="#model">مدل ارزش</a>
+          <a href="#canvas">بوم کسب‌وکار</a>
+          <a href="#revenue">پلن‌ها و درآمد</a>
+          <a href="#competitors">رقبا</a>
+          <a href="#phase-3">بازاریابی</a>
+          <a href="#aida">قیف AIDA</a>
+          <a href="#trust">اعتماد و حریم خصوصی</a>
+          <a href="#evaluation">ارزیابی ایده</a>
+          <a href="#scenarios">سناریوهای محصول</a>
+        </div>
+      </nav>
+
+      <section className="business-section section-wrap" id="problem">
         <SectionTitle eyebrow="01 / مسئله" title="ساختن موسیقی یعنی گرفتن تصمیم‌های ریز و زیاد.">این توصیف، منطق مسئلهٔ پروژه است؛ میزان رواج آن هنوز با پژوهش مستقل سنجیده نشده.</SectionTitle>
         <div className="problem-grid"><article className="problem-card problem-main"><span className="card-index">مشاهدهٔ مسئله، به‌عنوان فرض</span><h3>«خوبه» کمک نمی‌کند بفهمم قدم بعدی چیست.</h3><p>هنرمند ممکن است دربارهٔ تعادل کیک و بیس، وضوح وکال، انرژی تنظیم، تصویر استریو یا پویایی مسترینگ سؤال داشته باشد؛ پاسخ کلی به‌تنهایی مسیر اصلاح را روشن نمی‌کند.</p></article><article className="problem-card"><span className="card-index">نقطهٔ شروع</span><h3>سؤال را مشخص کن</h3><p>درخواست از کاربر می‌خواهد توضیح دهد کدام بخش ترک را می‌خواهد بررسی کند.</p></article><article className="problem-card"><span className="card-index">نوع پاسخ مطلوب</span><h3>پیشنهاد قابل‌آزمایش</h3><p>بازخورد نمونه به موقعیت شنیداری اشاره می‌کند؛ نسخهٔ نهایی باید به گوش و هدف هر ترک وابسته بماند.</p></article></div>
       </section>
@@ -45,16 +61,81 @@ export default function BusinessCasePage() {
 
       <section className="classification-band"><div className="section-wrap classification-inner"><div><div className="eyebrow">05 / طبقه‌بندی ایده</div><h2>خدمت دیجیتال با مدل بازارگاه دوطرفه</h2><p>هنرمند درخواست می‌دهد و متخصص بالقوه بازخورد ارائه می‌کند. اشتراک و اعتبار در Phase 2 فقط شبیه‌سازی می‌شوند؛ پرداخت یا سهم درآمد واقعی وجود ندارد.</p></div><div className="classification-tags"><span>خدمت آنلاین</span><span>بازارگاه دوطرفه</span><span>B2C پیشنهادی</span><span>اشتراک اعتباری · دمو</span></div></div></section>
 
-      <section className="business-section section-wrap evaluation-section">
+      <section className="business-section section-wrap evaluation-section" id="evaluation">
         <SectionTitle eyebrow="06 / ارزیابی ایدهٔ پخته" title="هشت پرسش برای سنجش آمادگی ایده.">پاسخ‌ها صریحاً نشان می‌دهند کدام بخش پیشنهاد است و کدام بخش هنوز باید بررسی شود.</SectionTitle>
         <div className="evaluation-grid">{evaluation.map(([number, question, answer, status]) => <article className="evaluation-card" key={number}><div className="evaluation-top"><span className="evaluation-number">{number}</span><span className={`evaluation-status ${status.includes('پیاده‌سازی') ? 'implemented' : ''}`}>{status}</span></div><h3>{question}</h3><p>{answer}</p></article>)}</div>
       </section>
 
-      <BusinessModelSections />
+      <div id="model"><BusinessModelSections /></div>
+
+      <section className="business-section section-wrap" id="phase-3">
+        <SectionTitle eyebrow="Phase 3 / حضور دیجیتال" title="حضور کم‌هزینه در جاهایی که هنرمند و متخصص یاد می‌گیرند.">این نقشه برای تیم کوچک و مرحلهٔ نمونه طراحی شده؛ نرخ‌های زیر هدف آزمایشی‌اند و دادهٔ واقعی کمپین محسوب نمی‌شوند.</SectionTitle>
+        <div className="alternative-grid">
+          <article><span>وب‌سایت</span><h3>صفحهٔ فرود و جستجوی متخصص</h3><p>صفحهٔ فرود مسئله و نمونهٔ بازخورد را نشان می‌دهد؛ صفحهٔ متخصص، تخصص، نمونه‌کار، قیمت و دکمهٔ «درخواست بازخورد» را شفاف می‌کند.</p></article>
+          <article><span>اینستاگرام</span><h3>ویدئوی کوتاه آموزشی</h3><p>هفته‌ای دو محتوای کوتاه دربارهٔ میکس و تولید مستقل؛ دعوت به خواندن راهنما یا دیدن پروفایل متخصص.</p></article>
+          <article><span>تلگرام و انجمن‌ها</span><h3>گفت‌وگوی مفید</h3><p>پاسخ به پرسش‌های مرتبط با اجازهٔ مدیر گروه، اشتراک راهنمای رایگان و دعوت متخصصان به تکمیل پروفایل.</p></article>
+          <article><span>ارتباط مستقیم</span><h3>جامعهٔ متخصصان</h3><p>دعوت شخصی و محدود به مهندسان میکس/مسترینگ؛ توضیح روشن دربارهٔ دمو بودن پرداخت و امکان رد درخواست.</p></article>
+        </div>
+      </section>
+
+      <section className="business-section section-wrap" id="aida">
+        <SectionTitle eyebrow="پرسوناها" title="دو طرف بازارگاه، دو انگیزهٔ متفاوت دارند." />
+        <div className="audience-grid">
+          <article><span className="audience-label">پرسونای هنرمند · فرضیهٔ قابل‌آزمون</span><h3>آرمان، تهیه‌کنندهٔ مستقل ۲۴ ساله</h3><p>در خانه و با بودجهٔ محدود هیپ‌هاپ می‌سازد؛ در اینستاگرام و یوتیوب آموزش می‌بیند و نمونه‌ها را در تلگرام با همکاران می‌فرستد.</p><p><b>هدف:</b> بفهمد وکال و بیس چرا در میکس گم می‌شوند و قدم بعدی چیست. <b>درد:</b> نظرهای متناقض و کلی. <b>انگیزه:</b> پاسخ مشخص از فردی با نمونه‌کار مرتبط. <b>مانع:</b> نگرانی از محرمانگی ترک، قیمت نامعلوم و اعتبار متخصص.</p><p><b>اثر بر محصول:</b> فرم درخواست موضوع و هدف را می‌پرسد؛ قیمت و وضعیت پیشنهاد آشکار است؛ فایل پروژه دسترسی نقش‌محور دارد.</p></article>
+          <article><span className="audience-label">پرسونای متخصص · فرضیهٔ قابل‌آزمون</span><h3>سارا، مهندس میکس و مسترینگ ۳۲ ساله</h3><p>پروژه‌ها را با زمان‌بندی شخصی انجام می‌دهد، پیش از پذیرش فایل و هدف را بررسی می‌کند و نمونه‌کارهای کوتاه را در اینستاگرام/آپارات معرفی می‌کند.</p><p><b>هدف:</b> جذب سفارش متناسب با تخصص و زمان. <b>درد:</b> شرح مبهم، انتظار نامحدود و چانه‌زنی. <b>انگیزه:</b> درخواست ساختاریافته و امکان تعیین قیمت. <b>مانع:</b> کیفیت نامعلوم فایل، اختلاف دربارهٔ دامنهٔ کار و پرداخت آزمایشی.</p><p><b>اثر بر محصول:</b> تخصص و قیمت در پروفایل، جزئیات پروژه پیش از قبول، پیشنهاد قابل‌رد و وضعیت‌های روشن؛ پرداخت واقعی ادعا نمی‌شود.</p></article>
+        </div>
+      </section>
+
+      <section className="business-section section-wrap">
+        <SectionTitle eyebrow="قیف AIDA" title="از محتوای مفید تا اقدام قابل‌اندازه‌گیری." />
+        <div className="aida-funnel" aria-label="مراحل قیف بازاریابی AIDA">
+          {[
+            { stage: 'Awareness', fa: 'آگاهی', icon: '◉', goal: 'جلب توجه دو سوی بازارگاه', mindset: 'هنرمند: «چرا کیک و بیس تداخل دارند؟» متخصص: «چطور بازخورد حرفه‌ای بنویسم؟»', action: 'بازدید راهنمای رایگان', channels: 'ریلز، جست‌وجو و انجمن موسیقی', kpi: 'بازدید هدفمند به‌ازای هر محتوا' },
+            { stage: 'Interest', fa: 'علاقه', icon: '⌕', goal: 'تبدیل توجه به کنجکاوی', mindset: '«چه راهنمایی یا نمونه‌ای کمک می‌کند بهتر تصمیم بگیرم؟»', action: 'مشاهدهٔ پروفایل یا ثبت‌نام', channels: 'وبلاگ و پروفایل‌های بازارگاه', kpi: 'نسبت بازدید راهنما به بازدید پروفایل' },
+            { stage: 'Desire', fa: 'تمایل', icon: '♡', goal: 'ساخت اطمینان برای ادامه', mindset: '«تخصص، نمونه‌کار، قیمت و حریم فایل مناسب من است؟»', action: 'تکمیل شرح درخواست یا پروفایل متخصص', channels: 'صفحهٔ متخصص و پرسش‌های پرتکرار', kpi: 'نرخ شروع فرم و تکمیل پروفایل' },
+            { stage: 'Action', fa: 'اقدام', icon: '↗', goal: 'رساندن مخاطب به اقدام تجاری', mindset: 'هنرمند آمادهٔ ارسال؛ متخصص آمادهٔ ارزیابی درخواست', action: 'ثبت پروژه، پیشنهاد یا پذیرش', channels: 'پنل نقش‌محور و اعلان', kpi: 'درخواست معتبر و پیشنهاد به‌ازای کاربران فعال' },
+          ].map((item, index) => <article className={`aida-card aida-stage-${index + 1}`} key={item.stage}>
+            <div className="aida-card-top"><span className="aida-icon" aria-hidden="true">{item.icon}</span><span className="aida-step">مرحلهٔ ۰{index + 1}</span></div>
+            <div className="aida-stage-name"><span lang="en" dir="ltr">{item.stage}</span><h3>{item.fa}</h3></div>
+            <p className="aida-goal">{item.goal}</p>
+            <dl className="aida-details"><div><dt>ذهنیت مخاطب</dt><dd>{item.mindset}</dd></div><div><dt>اقدام مورد انتظار</dt><dd>{item.action}</dd></div><div><dt>کانال ارتباطی</dt><dd>{item.channels}</dd></div></dl>
+            <div className="aida-kpi"><span>شاخص پیشنهادی · KPI</span><strong>{item.kpi}</strong></div>
+          </article>)}
+        </div>
+        <p className="activity-status">دو سوی قیف جدا سنجیده می‌شوند: جذب هنرمند با تکمیل درخواست و جذب متخصص با پروفایل کامل و پاسخ به درخواست. هنوز کمپین اجرا نشده و عدد عملکرد واقعی نداریم.</p>
+      </section>
+
+      <section className="business-section section-wrap">
+        <SectionTitle eyebrow="نمونهٔ محتوای درون‌گرا" title="چرا کیک و بیس با هم می‌جنگند؟" />
+        <article className="problem-card"><p>اگر هر دو ساز در محدودهٔ فرکانسی و زمانی مشابه انرژی زیادی دارند، وضوح و ضربه کم می‌شود. اول در ولوم پایین گوش کن: آیا ضربهٔ کیک یا نت بیس گم می‌شود؟ سپس نقش هرکدام را مشخص کن؛ برای نمونه کیک را برای ضربه و بیس را برای نت پایدارتر نگه دار. نت‌های بیس را با کوک کیک بررسی کن، طول صدا و زمان‌بندی را اصلاح کن و فقط بعد از شنیدن در زمینهٔ کل میکس سراغ EQ یا سایدچین برو. تنظیم یکسان برای همهٔ ترک‌ها وجود ندارد؛ تصمیم را با مرجع شنیداری و هدف قطعه بسنج.</p><p>برای گرفتن بازخورد مفید، فایل و بخش زمانی مسئله‌دار را همراه با هدف شنیداری توضیح بده. <a className="text-link" href="#/artist/experts">متخصص متناسب را ببین ←</a></p></article>
+      </section>
+
+      <section className="business-section section-wrap" id="trust">
+        <SectionTitle eyebrow="اعتماد و حریم خصوصی" title="شفافیت فعلی را از سیاست پیشنهادی جدا می‌کنیم." />
+        <div className="evidence-columns"><article><span className="evidence-tag evidence-fact">در نمونهٔ فعلی</span><ul><li>پروفایل، تخصص، قیمت و وضعیت پروژه از دادهٔ PocketBase خوانده می‌شود؛ seed دمو است.</li><li>دسترسی فایل و عملیات بر اساس قواعد و نقش‌های سرور محدود شده؛ فایل صوتی MP3/WAV حداکثر ۵۰ مگابایت است.</li><li>پیام و رویداد پروژه ذخیره می‌شوند؛ نظر فقط به پروژهٔ واجد شرایط وابسته است.</li><li>اشتراک و اعتبار دمو هستند؛ هیچ پرداخت یا تسویهٔ واقعی انجام نمی‌شود.</li></ul></article><article><span className="evidence-tag evidence-assumption">سیاست پیشنهادی پیش از بهره‌برداری</span><ul><li>نشان «تأییدشده» تنها پس از تعریف و ثبت روند بررسی هویت/نمونه‌کار نمایش داده شود؛ فعلاً چنین ادعایی نداریم.</li><li>رضایت روشن برای نمونه‌کار، زمان نگهداری و حذف فایل تعریف شود؛ دسترسی فایل فقط برای طرف‌های پروژه و مدیر مجاز باشد.</li><li>پیشنهادها قیمت و دامنهٔ خدمت را نشان دهند؛ تاریخچهٔ پیام و تغییر وضعیت برای طرفین قابل‌مشاهده باشد.</li><li>نظر عمومی فقط پس از تکمیل پروژه از سفارش‌دهندهٔ آن پذیرفته شود؛ رسیدگی به اعتراض و حذف محتوای ناقض حریم تعریف شود.</li></ul></article></div>
+      </section>
+
+      <section className="business-section section-wrap" id="scenarios">
+        <SectionTitle eyebrow="شناسنامهٔ سناریوهای مصوب فاز ۳" title="عملیات واقعی محصول و معیار پذیرش." />
+        <div className="evaluation-grid">
+          {[
+            ['SC-01','ثبت‌نام و پروفایل نقش','هنرمند / متخصص','ساخت حساب و پروفایل نقش یکتا','فرم معتبر؛ سرور حساب و پروفایل را ذخیره می‌کند.','Given نام‌کاربری یکتا و دادهٔ معتبر، When ثبت‌نام می‌کنم، Then حساب احرازپذیر و پروفایل نقش ساخته می‌شود. نام‌کاربری تکراری یا گذرواژهٔ کوتاه رد شود.'],
+            ['SC-02','کشف متخصص با فیلتر','هنرمند','یافتن عرضه‌کنندهٔ متناسب','پروفایل عمومی؛ انتخاب تخصص/ژانر؛ نتایج از PocketBase.','Given متخصصان عمومی، When فیلتر معتبر اعمال شود، Then فقط منطبق‌ها دیده شوند؛ نتیجهٔ خالی پیام روشن داشته باشد و پروفایل خصوصی افشا نشود.'],
+            ['SC-03','ثبت درخواست مستقیم همراه فایل','هنرمند','ارسال سفارش به متخصص مشخص','نشست معتبر و اعتبار کافی؛ عنوان/شرح/خدمت/فایل.','Given اعتبار کافی و MP3/WAV مجاز، When درخواست ارسال شود، Then پروژه و فایل ذخیره و یک اعتبار کسر شود؛ فایل نامعتبر/حجم بالای ۵۰MB هیچ رکوردی نسازد.'],
+            ['SC-04','انتشار پروژهٔ عمومی','هنرمند','دریافت پیشنهاد از بازارگاه','شرح کامل، فایل مجاز، اعتبار کافی.','Given ورودی معتبر، When انتشار کنم، Then پروژهٔ باز و فایل ذخیره و یک اعتبار کسر شود؛ اعتبار صفر درخواست را رد کند.'],
+            ['SC-05','پذیرش یا رد درخواست مستقیم','متخصص','تصمیم عملیاتی دربارهٔ سفارش','درخواست در انتظار و خطاب به متخصص جاری.','Given درخواست در انتظار، When پذیرش یا رد کنم، Then وضعیت و رویداد ثبت شود؛ متخصص دیگر یا درخواست مختومه نتواند تغییر دهد.'],
+            ['SC-06','ارسال پیشنهاد قیمت','متخصص','اعلام قیمت و دامنه برای پروژهٔ عمومی','پروژهٔ باز و متخصص مجاز.','Given قیمت مثبت و پیام معتبر، When پیشنهاد ثبت شود، Then پیشنهاد ذخیره شود؛ قیمت صفر/منفی یا پیشنهاد تکراری رد شود.'],
+            ['SC-07','پذیرش پیشنهاد و انتساب','هنرمند','انتخاب یک متخصص و قفل رقابت','پیشنهاد متعلق به پروژهٔ خود و پروژه باز.','Given چند پیشنهاد، When یکی پذیرفته شود، Then متخصص انتخاب و پیشنهادهای دیگر بسته شوند؛ پذیرش هم‌زمان دوم رد شود.'],
+            ['SC-08','پیام پروژه','طرفین پروژه','هماهنگی ثبت‌شده و قابل‌پیگیری','عضویت کاربر در پروژهٔ پذیرفته‌شده.','Given عضو مجاز و متن غیرخالی، When پیام بفرستم، Then پیام پایدار و از SSE قابل‌دریافت باشد؛ غیرعضو دسترسی نداشته باشد.'],
+            ['SC-09','بازخورد ساختاریافته و اصلاح','متخصص / هنرمند','تحویل ارزیابی و تکرار کنترل‌شده','متخصص منتسب و پروژه در جریان مناسب.','Given متخصص پروژه، When بازخورد معتبر ثبت شود، Then بازخورد ذخیره و وضعیت تحویل شود؛ هنرمند می‌تواند اصلاح بخواهد و نسخهٔ مجاز بیفزاید.'],
+            ['SC-10','تکمیل و ثبت نظر','هنرمند','بستن چرخه و ثبت تجربهٔ معتبر','پروژهٔ تحویل‌شده و بدون نظر قبلی.','Given تحویل پروژه، When هنرمند امتیاز ۱ تا ۵ و نظر معتبر ثبت کند، Then پروژه تکمیل و نظر ذخیره شود؛ امتیاز خارج دامنه یا نظر تکراری رد شود.'],
+          ].map(([id,title,role,goal,flow,acceptance]) => <article className="evaluation-card" key={id}><div className="evaluation-top"><span className="evaluation-number">{id}</span><span className="evaluation-status implemented">{role}</span></div><h3>{title}</h3><p><b>هدف:</b> {goal}<br/><b>پیش‌شرط و مسیر:</b> {flow}<br/><b>قاعده:</b> تغییر فقط برای نقش و وضعیت مجاز در سرور ذخیره می‌شود.<br/><b>جایگزین/خطا:</b> ورودی نامعتبر، دسترسی غیرمجاز، وضعیت قدیمی یا قطع بک‌اند با پیام خطا و بدون ادعای موفقیت مدیریت می‌شود.<br/><b>پذیرش:</b> {acceptance}</p></article>)}
+        </div>
+      </section>
 
       <section className="evidence-section"><div className="section-wrap evidence-grid"><div><div className="eyebrow">07 / مرز دانسته‌ها</div><h2>فرض‌ها، شواهد و کارِ باقی‌مانده</h2><p>پروژه برای ارائهٔ دانشگاهی طراحی شده، پس باید ایده را از واقعیت تأییدشده جدا نگه داریم.</p></div><div className="evidence-columns"><article><span className="evidence-tag evidence-fact">آنچه در این نمونه قابل‌تأیید است</span><ul><li>پروژه یک رابط React و Vite دارد.</li><li>پروفایل‌های متخصص دمو در PocketBase نمایش داده می‌شوند.</li><li>حساب، پروژه و فایل از طریق PocketBase ذخیره و بازیابی می‌شوند.</li><li>این‌ها قابلیت‌های نمونه‌اند، نه شواهدی از تقاضای بازار.</li></ul></article><article><span className="evidence-tag evidence-assumption">فرض‌های تجاریِ بررسی‌نشده</span><ul><li>هنرمندان برای بازخورد فنی هدفمند وقت یا هزینه می‌گذارند.</li><li>متخصصان حاضر به ارائهٔ این خدمت از طریق بازارگاه هستند.</li><li>کیفیت و سرعت پاسخ برای مشتری رضایت‌بخش خواهد بود.</li><li>اشتراک یا تقسیم درآمد مدل پایداری می‌سازد.</li></ul></article></div></div></section>
 
-      <section className="business-next section-wrap"><div><div className="eyebrow">گام بعدی پس از نمونهٔ Phase 2</div><h2>فرض‌ها را با آدم‌ها بررسی کن.</h2><p>گفت‌وگو با هنرمندان و متخصص‌ها، سپس آزمایش دستی یک خدمت واقعی، می‌تواند فرض‌ها را روشن‌تر کند. این اعتبارسنجی در این پروژه انجام نشده است.</p></div><a className="button button-primary" href="#/">بازگشت به انتخاب مسیر محصول <span aria-hidden="true">←</span></a></section>
+      <section className="business-next section-wrap"><div><div className="eyebrow">محدودهٔ همین فاز</div><h2>قیف، سناریو و محصول به هم وصل‌اند.</h2><p>سناریوهای این شناسنامه با گردش PocketBase فعلی تطبیق داده شده‌اند. اجرای آزمون زندهٔ همهٔ سناریوها و کمپین بازاریابی در این محیط انجام نشده است.</p></div><a className="button button-primary" href="#/">بازگشت به محصول <span aria-hidden="true">←</span></a></section>
     </div>
   )
 }

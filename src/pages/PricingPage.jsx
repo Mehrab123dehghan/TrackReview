@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatToman, getPlansForRole } from '../data/subscriptionPlans.js'
+import { getPlanPriceLabel, getPlansForRole } from '../data/subscriptionPlans.js'
 
 export default function PricingPage({ account }) {
   const [role, setRole] = useState('artist')
@@ -19,7 +19,7 @@ export default function PricingPage({ account }) {
     <div className={`plan-grid ${role === 'expert' ? 'expert-plan-grid' : ''}`}>{plans.map((plan) => <article className={`plan-card ${plan.featured ? 'plan-featured' : ''}`} key={plan.id}>
       {plan.featured && <span className="plan-badge">محبوب‌ترین پلن</span>}
       <h2>{plan.name}</h2>
-      <strong className="plan-price">{plan.monthlyPrice ? `${formatToman(plan.monthlyPrice)} تومان` : 'رایگان'}{plan.monthlyPrice > 0 && <small> / ماه</small>}</strong>
+      <strong className="plan-price">{getPlanPriceLabel(plan, { includePeriod: false })}{plan.monthlyPrice > 0 && <small> / ماه</small>}</strong>
       <p className="plan-credit">{role === 'artist' ? `${plan.credits} اعتبار ساخت پروژه در ماه` : plan.projects}</p>
       <ul>{plan.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>
       <span className="plan-capacity">{plan.projects}</span>

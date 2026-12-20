@@ -82,16 +82,36 @@ export function validateAudioFile(file) {
   return ''
 }
 
-export async function createProject(input, file) {
+export async function createProject(input, file, { onUploadProgress, signal } = {}) {
   const fileError = validateAudioFile(file)
   if (fileError) return { error: fileError }
   const form = new FormData()
   for (const [key, value] of Object.entries(input)) form.append(key, String(value ?? ''))
   form.append('file', file, file.name)
   form.append('version_description', 'نسخهٔ اولیه')
-  try {
-    return await pb.send('/api/trackreview/projects', { method: 'POST', body: form })
-  } catch (error) { return { error: reportable(error) } }
+  return new Promise((resolve) => {
+    const request = new XMLHttpRequest()
+    const finish = (result) => {
+      signal?.removeEventListener('abort', abortRequest)
+      resolve(result)
+    }
+    const abortRequest = () => request.abort()
+    request.open('POST', pb.buildURL('/api/trackreview/projects'))
+    request.setRequestHeader('Accept', 'application/json')
+    if (pb.authStore.token) request.setRequestHeader('Authorization', pb.authStore.token)
+    request.upload.addEventListener('progress', (event) => onUploadProgress?.(event))
+    request.addEventListener('load', () => {
+      let payload = {}
+      try { payload = request.responseText ? JSON.parse(request.responseText) : {} } catch { payload = {} }
+      if (request.status >= 200 && request.status < 300) return finish(payload)
+      finish({ error: payload?.message || payload?.data?.message || `ثبت پروژه ناموفق بود (کد ${request.status}).` })
+    })
+    request.addEventListener('error', () => finish({ error: 'ارتباط با سرور برقرار نشد؛ اتصال PocketBase را بررسی کن.' }))
+    request.addEventListener('abort', () => finish({ error: 'ارسال فایل لغو شد.' }))
+    if (signal?.aborted) return abortRequest()
+    signal?.addEventListener('abort', abortRequest, { once: true })
+    request.send(form)
+  })
 }
 
 export async function createDemoSubscription(planId, idempotencyKey) {

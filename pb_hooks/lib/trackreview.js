@@ -2,12 +2,12 @@ const SUBSCRIPTIONS = 'subscriptions'
 const CREDITS = 'credit_transactions'
 const PLANS = {
   artist_free: { role: 'artist', name: 'هنرمند رایگان', price: 0, credits: 0, rank: 0 },
-  artist_starter: { role: 'artist', name: 'هنرمند شروع', price: 199000, credits: 1, rank: 1 },
+  artist_starter: { role: 'artist', name: 'هنرمند شروع', price: 249000, credits: 1, rank: 1 },
   artist_pro: { role: 'artist', name: 'هنرمند حرفه‌ای', price: 499000, credits: 3, rank: 2 },
   artist_studio: { role: 'artist', name: 'هنرمند استودیو', price: 899000, credits: 6, rank: 3 },
   expert_free: { role: 'expert', name: 'متخصص رایگان', price: 0, credits: 0, rank: 0 },
-  expert_pro: { role: 'expert', name: 'متخصص حرفه‌ای', price: 149000, credits: 0, rank: 1 },
-  expert_studio: { role: 'expert', name: 'متخصص استودیو', price: 299000, credits: 0, rank: 2 },
+  expert_pro: { role: 'expert', name: 'متخصص حرفه‌ای', price: 199000, credits: 0, rank: 1 },
+  expert_studio: { role: 'expert', name: 'متخصص استودیو', price: 399000, credits: 0, rank: 2 },
 }
 
 function jsonError(event, status, message) {

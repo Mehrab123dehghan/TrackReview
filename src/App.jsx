@@ -39,6 +39,31 @@ function Navigation({ route, account }) {
   </header>
 }
 
+function StudioBackdrop({ expressive = false }) {
+  return <div className={`studio-backdrop${expressive ? ' studio-backdrop-expressive' : ''}`} aria-hidden="true">
+    <svg className="studio-lines" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMin slice" focusable="false">
+      <defs>
+        <linearGradient id="studioCable" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stopColor="#b68aff" stopOpacity=".42"/><stop offset=".52" stopColor="#8c6bb4" stopOpacity=".14"/><stop offset="1" stopColor="#6e9a9e" stopOpacity=".24"/></linearGradient>
+        <linearGradient id="studioWave" x1="0" x2="1"><stop stopColor="#b68aff" stopOpacity=".06"/><stop offset=".5" stopColor="#b68aff" stopOpacity=".3"/><stop offset="1" stopColor="#83b7b3" stopOpacity=".08"/></linearGradient>
+      </defs>
+      <path className="studio-cable" d="M-80 145 C 155 145, 105 330, 300 330 S 440 115, 620 175 C 760 222, 665 385, 860 384 S 1055 175, 1240 214 C 1390 246, 1285 410, 1510 390" />
+      <path className="studio-cable studio-cable-secondary" d="M-90 725 C 120 710, 160 575, 340 603 S 555 790, 710 727 S 872 534, 1060 573 S 1262 760, 1515 690" />
+      <path className="studio-wave" d="M0 465 H220 l18 -24 22 49 24 -85 26 119 27 -92 24 33 h188 l17 -16 21 32 25 -63 24 89 27 -55 20 13 h235 l21 -29 22 58 26 -101 26 130 26 -81 18 23 h244" />
+      <g className="studio-eq">
+        <path d="M1110 85v46 M1132 66v82 M1154 96v28 M1176 52v102 M1198 78v58 M1220 60v91 M1242 101v23 M1264 72v67" />
+        <circle cx="1110" cy="85" r="3"/><circle cx="1132" cy="66" r="3"/><circle cx="1154" cy="96" r="3"/><circle cx="1176" cy="52" r="3"/><circle cx="1198" cy="78" r="3"/><circle cx="1220" cy="60" r="3"/><circle cx="1242" cy="101" r="3"/><circle cx="1264" cy="72" r="3"/>
+      </g>
+      <g className="studio-speaker">
+        <circle cx="1285" cy="640" r="91"/><circle cx="1285" cy="640" r="62"/><circle cx="1285" cy="640" r="19"/><circle cx="1285" cy="640" r="5"/>
+      </g>
+      <g className="studio-speaker studio-speaker-small">
+        <circle cx="195" cy="783" r="51"/><circle cx="195" cy="783" r="31"/><circle cx="195" cy="783" r="8"/>
+      </g>
+      <circle className="studio-node" cx="860" cy="384" r="4"/><circle className="studio-node" cx="340" cy="603" r="4"/>
+    </svg>
+  </div>
+}
+
 function App() {
   const [route, setRoute] = useState(readRoute)
   const [session, setSession] = useState(getAuthSession)
@@ -109,7 +134,9 @@ function App() {
     }
   } else content = <LandingPage account={account} />
 
-  return <div className="app-shell" dir="rtl"><Navigation route={route} account={account} /><main>{authNotice && <div className="auth-global-notice section-wrap" role="status">{authNotice}<button type="button" onClick={() => setAuthNotice('')} aria-label="بستن پیام">×</button></div>}{content}</main><footer className="site-footer"><span>ترک‌ریویو <span className="footer-muted">— بازخوردی برای قدم بعدی</span></span><span>نمونهٔ دانشگاهی • ورود از PocketBase • خرید و پرداخت دمو</span></footer></div>
+  const expressiveBackdrop = route.type === 'home' || route.type === 'login' || route.type === 'register' || route.type === 'activate'
+
+  return <div className={`app-shell${expressiveBackdrop ? ' app-shell-expressive' : ''}`} dir="rtl"><StudioBackdrop expressive={expressiveBackdrop} /><Navigation route={route} account={account} /><main>{authNotice && <div className="auth-global-notice section-wrap" role="status">{authNotice}<button type="button" onClick={() => setAuthNotice('')} aria-label="بستن پیام">×</button></div>}{content}</main><footer className="site-footer"><span>ترک‌ریویو <span className="footer-muted">— بازخوردی برای قدم بعدی</span></span><span>نمونهٔ دانشگاهی • ورود از PocketBase • خرید و پرداخت دمو</span></footer></div>
 }
 
 export default App
