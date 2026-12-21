@@ -1,14 +1,16 @@
 import { useMemo, useRef, useState } from 'react'
 import { createProject, listError, validateAudioFile } from '../services/marketplace.js'
+import ServicePicker from './ServicePicker.jsx'
+import { serviceById } from '../data/services.js'
 
 function newRequestKey() {
   return globalThis.crypto?.randomUUID?.() ?? `request-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-export default function BackendRequestForm({ experts, balance, onCreated }) {
+export default function BackendRequestForm({ experts, balance, preferredServiceIds = [], onCreated, onNotice }) {
   const [requestType, setRequestType] = useState('direct')
   const [expertId, setExpertId] = useState('')
-  const [serviceType, setServiceType] = useState('')
+  const [serviceTypes, setServiceTypes] = useState(() => preferredServiceIds.slice(0, 5))
   const [title, setTitle] = useState('')
   const [genre, setGenre] = useState('')
   const [description, setDescription] = useState('')
@@ -21,12 +23,12 @@ export default function BackendRequestForm({ experts, balance, onCreated }) {
   const requestKey = useRef(newRequestKey())
 
   const selectedExpert = experts.find((profile) => profile.user === expertId)
-  const serviceOptions = useMemo(() => {
+  const supportedServices = useMemo(() => {
     const previousServiceNames = Object.keys(selectedExpert?.service_prices ?? {})
     const names = selectedExpert?.services?.length ? selectedExpert.services : previousServiceNames.length ? previousServiceNames : selectedExpert?.specialties ?? []
-    return names.map((name) => ({ name }))
+    return new Set(names.map((name) => String(name).toLowerCase()))
   }, [selectedExpert])
-  const selectedService = serviceOptions.find((item) => item.name === serviceType)
+  const selectedServices = serviceTypes.map((id) => serviceById[id]).filter(Boolean)
 
   async function submit(event) {
     event.preventDefault()
@@ -34,8 +36,8 @@ export default function BackendRequestForm({ experts, balance, onCreated }) {
     setError('')
     const fileError = validateAudioFile(file)
     if (fileError) return setError(fileError)
-    if (title.trim().length < 2 || description.trim().length < 20 || !genre || !serviceType) return setError('عنوان، سبک، نوع خدمت و شرح حداقل ۲۰ نویسه‌ای را کامل کن.')
-    if (requestType === 'direct' && (!selectedExpert || !selectedService)) return setError('متخصص و یکی از خدمات ثبت‌شده در پروفایلش را انتخاب کن.')
+    if (title.trim().length < 2 || description.trim().length < 20 || !genre || serviceTypes.length === 0) return setError('عنوان، سبک، دست‌کم یک خدمت و شرح حداقل ۲۰ نویسه‌ای را کامل کن.')
+    if (requestType === 'direct' && !selectedExpert) return setError('متخصص را انتخاب کن. اگر خدمتی در پروفایل او ثبت نباشد، متخصص می‌تواند همان‌جا با تأیید توانایی‌اش آن را اضافه کند.')
     if (balance < 1) return setError('اعتبار پروژه کافی نیست؛ ابتدا پلن هنرمند را فعال یا ارتقا بده.')
 
     setBusy(true)
@@ -48,7 +50,8 @@ export default function BackendRequestForm({ experts, balance, onCreated }) {
       title: title.trim(),
       description: description.trim(),
       genre,
-      service_type: serviceType,
+      service_type: serviceTypes[0],
+      service_types: serviceTypes,
       request_type: requestType,
       selected_expert: requestType === 'direct' ? expertId : '',
     }, file, { signal: controller.signal, onUploadProgress: (event) => {
@@ -58,14 +61,16 @@ export default function BackendRequestForm({ experts, balance, onCreated }) {
     uploadController.current = null
     if (result.error) {
       setUploadProgress(null)
-      return setError(controller.signal.aborted ? 'ارسال فایل لغو شد. فایل را نگه دار و دوباره تلاش کن.' : listError(result.error))
+      const cancelled = controller.signal.aborted
+      onNotice?.(cancelled ? 'ارسال فایل لغو شد. فایل انتخاب‌شده باقی مانده است.' : listError(result.error), cancelled ? 'warning' : 'error')
+      return setError(cancelled ? 'ارسال متوقف شد؛ فایل انتخاب‌شده را نگه داشته‌ای و می‌توانی دوباره تلاش کنی.' : 'ارسال ناموفق بود. جزئیات خطا در اعلان پایین صفحه آمده است.')
     }
     setUploadProgress(100)
     setTitle('')
     setGenre('')
     setDescription('')
     setFile(null)
-    setServiceType('')
+    setServiceTypes([])
     setExpertId('')
     form.reset()
     requestKey.current = newRequestKey()
@@ -83,9 +88,9 @@ export default function BackendRequestForm({ experts, balance, onCreated }) {
   return <form className="request-form backend-request-form" onSubmit={submit}>
     <div className="form-heading"><div><div className="eyebrow">پروژهٔ تازه · ذخیره در PocketBase</div><h3>۱. ترک و نیازت را معرفی کن</h3></div><span className="required-hint">برای ارسال درخواست، متخصص مستقیم یا بازارگاه عمومی را انتخاب کن.</span></div>
     <div className="backend-form-grid">
-      <label className="field"><span>نوع درخواست</span><select value={requestType} onChange={(event) => { setRequestType(event.target.value); setExpertId(''); setServiceType('') }}><option value="direct">ارسال مستقیم به متخصص</option><option value="open">انتشار در بازارگاه عمومی</option></select></label>
-      {requestType === 'direct' && <label className="field"><span>متخصص</span><select value={expertId} onChange={(event) => { setExpertId(event.target.value); setServiceType('') }} required><option value="">انتخاب متخصص</option>{experts.filter((item) => item.accepting_requests).map((item) => <option key={item.id} value={item.user}>{item.display_name} · {item.average_rating ? `${item.average_rating} ★` : 'بدون امتیاز ثبت‌شده'}</option>)}</select></label>}
-      <label className="field"><span>خدمت موردنیاز</span>{requestType === 'direct' ? <select value={serviceType} onChange={(event) => setServiceType(event.target.value)} required><option value="">انتخاب خدمت</option>{serviceOptions.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}</select> : <input value={serviceType} onChange={(event) => setServiceType(event.target.value)} placeholder="مثلاً میکس یا مسترینگ" required maxLength="80" />}</label>
+      <label className="field"><span>نوع درخواست</span><select value={requestType} onChange={(event) => { setRequestType(event.target.value); setExpertId('') }}><option value="direct">ارسال مستقیم به متخصص</option><option value="open">انتشار در بازارگاه عمومی</option></select></label>
+      {requestType === 'direct' && <label className="field"><span>متخصص</span><select value={expertId} onChange={(event) => setExpertId(event.target.value)} required><option value="">انتخاب متخصص</option>{experts.filter((item) => item.accepting_requests).map((item) => <option key={item.id} value={item.user}>{item.display_name} · {item.average_rating ? `${item.average_rating} ★` : 'بدون امتیاز ثبت‌شده'}</option>)}</select></label>}
+      <div className="field backend-field-wide"><ServicePicker value={serviceTypes} onChange={setServiceTypes} label="خدمات موردنیاز پروژه" hint="خدمت‌های موردنیاز را از فهرست مشخص کن؛ متخصص درخواست مستقیم می‌تواند خدمتِ ثبت‌نشده را پس از تأیید توانایی اضافه کند." max={5} name="project-services" />{selectedExpert && selectedServices.length > 0 && <div className="service-match-note">{selectedServices.map((service) => <span key={service.id} className={supportedServices.has(service.id) || supportedServices.has(service.label.toLowerCase()) || service.aliases.some((alias) => supportedServices.has(alias.toLowerCase())) ? 'service-supported' : 'service-unmatched'}>{service.label} · {supportedServices.has(service.id) || supportedServices.has(service.label.toLowerCase()) || service.aliases.some((alias) => supportedServices.has(alias.toLowerCase())) ? 'در پروفایل متخصص هست' : 'متخصص پس از بررسی می‌تواند اضافه کند'}</span>)}</div>}</div>
       <label className="field"><span>عنوان پروژه</span><input value={title} onChange={(event) => setTitle(event.target.value)} required minLength="2" maxLength="120" /></label>
       <label className="field"><span>سبک موسیقی</span><input value={genre} onChange={(event) => setGenre(event.target.value)} required maxLength="80" placeholder="مثلاً پاپ" /></label>
       <label className="field backend-field-wide"><span>شرح مسئله و چیزی که می‌خواهی بررسی شود</span><textarea value={description} onChange={(event) => setDescription(event.target.value)} required minLength="20" maxLength="5000" rows="4" placeholder="مثلاً در کورس، کیک و بیس روی هم می‌افتند. تعادل و وضوح را بررسی کن." /></label>
@@ -95,7 +100,7 @@ export default function BackendRequestForm({ experts, balance, onCreated }) {
       </label>{file && !busy && <button className="text-button" type="button" onClick={() => { setFile(null); setUploadProgress(null) }}>حذف فایل انتخاب‌شده</button>}
       {busy && <div className="upload-status" role="status"><span>در حال ارسال امن فایل به PocketBase… {uploadProgress == null ? '' : `${uploadProgress}٪`}</span><div className="upload-progress"><i style={uploadProgress == null ? undefined : { width: `${uploadProgress}%` }} /></div><button className="text-button" type="button" onClick={() => uploadController.current?.abort()}>لغو ارسال</button></div>}</div>
     </div>
-    <div className="form-bottom"><p>مانده: {balance} اعتبار پروژه. ثبت پروژهٔ مستقیم یا عمومی یک اعتبار مصرف می‌کند؛ پیام، اصلاح و پذیرش پیشنهاد اعتبار اضافه نمی‌خواهد. فایل MP3/WAV به ذخیره‌سازی پایدار PocketBase ارسال می‌شود و فقط اعضای پروژه دسترسی دارند.</p><button className="button button-primary" type="submit" disabled={busy || balance < 1 || (requestType === 'direct' && !selectedService)}>{busy ? 'در حال ذخیره…' : balance < 1 ? 'اعتبار پروژه کافی نیست' : 'ثبت پروژه و بارگذاری ترک ←'}</button></div>
+    <div className="form-bottom"><p>مانده: {balance} اعتبار پروژه. ثبت پروژهٔ مستقیم یا عمومی یک اعتبار مصرف می‌کند؛ پیام، اصلاح و پذیرش پیشنهاد اعتبار اضافه نمی‌خواهد. فایل MP3/WAV به ذخیره‌سازی پایدار PocketBase ارسال می‌شود و فقط اعضای پروژه دسترسی دارند.</p><button className="button button-primary" type="submit" disabled={busy || balance < 1 || serviceTypes.length === 0}>{busy ? 'در حال ذخیره…' : balance < 1 ? 'اعتبار پروژه کافی نیست' : 'ثبت پروژه و بارگذاری ترک ←'}</button></div>
     {error && <p className="storage-error" role="alert">{error}{file && !busy && <button className="text-button" type="button" onClick={(event) => { event.preventDefault(); event.currentTarget.form.requestSubmit() }}>تلاش دوباره</button>}</p>}
   </form>
 }

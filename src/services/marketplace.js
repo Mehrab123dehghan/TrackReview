@@ -86,7 +86,10 @@ export async function createProject(input, file, { onUploadProgress, signal } = 
   const fileError = validateAudioFile(file)
   if (fileError) return { error: fileError }
   const form = new FormData()
-  for (const [key, value] of Object.entries(input)) form.append(key, String(value ?? ''))
+  for (const [key, value] of Object.entries(input)) {
+    if (Array.isArray(value)) value.forEach((item) => form.append(key, String(item ?? '')))
+    else form.append(key, String(value ?? ''))
+  }
   form.append('file', file, file.name)
   form.append('version_description', 'نسخهٔ اولیه')
   return new Promise((resolve) => {
@@ -139,8 +142,8 @@ export async function uploadProjectVersion(projectId, file, versionDescription) 
   try { return await pb.send(`/api/trackreview/projects/${projectId}/files`, { method: 'POST', body: form }) } catch (error) { return { error: reportable(error) } }
 }
 
-export async function submitOffer(projectId, message, proposedPrice) {
-  try { return await pb.send(`/api/trackreview/projects/${projectId}/offers`, { method: 'POST', body: { message, proposed_price: proposedPrice } }) } catch (error) { return { error: reportable(error) } }
+export async function submitOffer(projectId, message, proposedPrice, serviceTypes = []) {
+  try { return await pb.send(`/api/trackreview/projects/${projectId}/offers`, { method: 'POST', body: { message, proposed_price: proposedPrice, service_types: serviceTypes } }) } catch (error) { return { error: reportable(error) } }
 }
 
 export async function acceptOffer(offerId) {

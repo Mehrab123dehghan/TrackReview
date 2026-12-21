@@ -29,3 +29,9 @@ pocketbase.exe
 *.sln
 *.sw?
 
+
+# Temporary local databases and test data
+*.db
+*.db-shm
+*.db-wal
+.tmp-trackreview-*/

@@ -31,6 +31,57 @@ routerAdd('POST', '/api/trackreview/switch-role', (event) => {
   }
 }, $apis.requireAuth())
 
+routerAdd('POST', '/api/trackreview/expert/services/add', (event) => {
+  const tr = require(`${__hooks}/lib/trackreview.js`)
+  const expert = event.auth
+  const body = event.requestInfo().body
+  const serviceIds = tr.normalizeServiceIds(body.service_ids)
+  const rawIds = Array.isArray(body.service_ids) ? body.service_ids : []
+  if (!expert || !tr.hasRole(expert, 'expert')) return tr.jsonError(event, 403, 'این کار فقط برای متخصص است.')
+  if (body.confirm_capability !== true) return tr.jsonError(event, 400, 'برای افزودن خدمت، توانایی ارائهٔ آن را تأیید کن.')
+  if (!serviceIds.length || serviceIds.length !== rawIds.length || serviceIds.length > 9) return tr.jsonError(event, 400, 'فهرست خدمات معتبر نیست.')
+  try {
+    let updated
+    $app.runInTransaction((tx) => {
+      const profile = tx.findFirstRecordByFilter('expert_profiles', 'user = {:user}', { user: expert.id })
+      const merged = [...new Set([...tr.getServices(profile), ...serviceIds])]
+      if (merged.length > 9) throw new Error('حداکثر ۹ خدمت در پروفایل قابل ثبت است.')
+      const specialties = [...new Set(merged.map((id) => tr.SERVICE_CATALOG.find((item) => item.id === id)?.specialty).filter(Boolean))]
+      profile.set('services', merged)
+      profile.set('specialties', specialties)
+      tx.save(profile)
+      updated = profile
+    })
+    return event.json(200, { profile: updated.publicExport(), service_ids: tr.getServices(updated) })
+  } catch (error) { console.error('TrackReview expert service add error:', error); return tr.jsonError(event, 400, String(error?.message || error || 'خدمت‌ها در پروفایل ذخیره نشدند.')) }
+}, $apis.requireAuth())
+
+routerAdd('POST', '/api/trackreview/expert/services/set', (event) => {
+  const tr = require(`${__hooks}/lib/trackreview.js`)
+  const expert = event.auth
+  const body = event.requestInfo().body
+  const rawIds = Array.isArray(body.service_ids) ? body.service_ids : []
+  const serviceIds = tr.normalizeServiceIds(rawIds)
+  if (!expert || !tr.hasRole(expert, 'expert')) return tr.jsonError(event, 403, 'این کار فقط برای متخصص است.')
+  if (body.confirm_capability !== true || serviceIds.length !== rawIds.length || serviceIds.length > 9) return tr.jsonError(event, 400, 'خدمات انتخاب‌شده یا تأیید توانایی معتبر نیست.')
+  try {
+    let updated
+    $app.runInTransaction((tx) => {
+      let profile
+      try { profile = tx.findFirstRecordByFilter('expert_profiles', 'user = {:user}', { user: expert.id }) } catch {
+        profile = new Record(tx.findCollectionByNameOrId('expert_profiles'))
+        profile.load({ user: expert.id, display_name: expert.getString('display_name'), profile_visibility: 'private', accepting_requests: false })
+      }
+      const specialties = [...new Set(serviceIds.map((id) => tr.SERVICE_CATALOG.find((item) => item.id === id)?.specialty).filter(Boolean))]
+      profile.set('services', serviceIds)
+      profile.set('specialties', specialties)
+      tx.save(profile)
+      updated = profile
+    })
+    return event.json(200, { profile: updated.publicExport(), service_ids: serviceIds })
+  } catch (error) { console.error('TrackReview expert service set error:', error); return tr.jsonError(event, 400, String(error?.message || error || 'خدمت‌های پروفایل ذخیره نشدند.')) }
+}, $apis.requireAuth())
+
 routerAdd('POST', '/api/trackreview/subscriptions/ensure-free', (event) => {
   const tr = require(`${__hooks}/lib/trackreview.js`)
   const user = event.auth
@@ -40,7 +91,7 @@ routerAdd('POST', '/api/trackreview/subscriptions/ensure-free', (event) => {
     let subscription
     $app.runInTransaction((tx) => { subscription = tr.ensureFreePlan(tx, user, role) })
     return event.json(200, { subscription: subscription.publicExport() })
-  } catch (error) { return tr.jsonError(event, 400, error.message) }
+  } catch (error) { console.error('TrackReview ensure-free error:', error); return tr.jsonError(event, 400, String(error?.message || error || 'فعال‌سازی اشتراک رایگان انجام نشد.')) }
 }, $apis.requireAuth())
 
 routerAdd('POST', '/api/trackreview/subscriptions/demo', (event) => {
@@ -101,9 +152,11 @@ routerAdd('POST', '/api/trackreview/projects', (event) => {
   const title = String(body.title || '').trim()
   const description = String(body.description || '').trim()
   const serviceType = String(body.service_type || '').trim()
+  const rawServiceTypes = Array.isArray(body.service_types) && body.service_types.length ? body.service_types : [serviceType]
+  const serviceTypes = tr.normalizeServiceIds(rawServiceTypes)
   const requestType = body.request_type
   const uploads = event.findUploadedFiles('file')
-  if (title.length < 2 || description.length < 20 || serviceType.length < 2 || !['direct', 'open'].includes(requestType) || key.length < 12 || key.length > 120) {
+  if (title.length < 2 || description.length < 20 || serviceTypes.length < 1 || serviceTypes.length > 5 || serviceTypes.length !== rawServiceTypes.length || !['direct', 'open'].includes(requestType) || key.length < 12 || key.length > 120) {
     return tr.jsonError(event, 400, 'عنوان، شرح، خدمت یا شناسهٔ درخواست معتبر نیست.')
   }
   if (uploads.length !== 1) return tr.jsonError(event, 400, 'برای ساخت پروژه دقیقاً یک فایل MP3 یا WAV لازم است.')
@@ -131,12 +184,11 @@ routerAdd('POST', '/api/trackreview/projects', (event) => {
         const expertIdInput = String(body.selected_expert)
         const profile = tx.findFirstRecordByFilter('expert_profiles', 'user = {:user} && profile_visibility = "public" && accepting_requests = true', { user: expertIdInput })
         expertId = profile.getString('user')
-        if (!tr.getServices(profile).includes(serviceType)) throw new Error('این متخصص خدمت انتخاب‌شده را در پروفایلش ثبت نکرده است.')
       }
       const project = tr.newRecord(tx, tr.PROJECTS, {
         title, description, artist: artist.id, artist_name: artist.getString('display_name'), selected_expert: expertId,
         expert_name: expertId ? tx.findFirstRecordByFilter('expert_profiles', 'user = {:user}', { user: expertId }).getString('display_name') : '',
-        service_type: serviceType, genre: String(body.genre || '').trim(),
+        service_type: serviceTypes[0], service_types: serviceTypes, genre: String(body.genre || '').trim(),
         budget: Math.max(0, Number(body.budget || 0)), request_type: requestType,
         status: 'pending', credits_cost: cost, idempotency_key: key,
       })
@@ -167,6 +219,13 @@ routerAdd('POST', '/api/trackreview/projects/{projectId}/transition', (event) =>
   const allowed = (isArtist && ((current === 'delivered' && ['revision_requested', 'completed', 'waiting_for_customer'].includes(next)) || (current === 'waiting_for_customer' && next === 'completed') || (['pending', 'accepted'].includes(current) && next === 'cancelled')))
     || (isExpert && ((current === 'pending' && ['accepted', 'rejected'].includes(next)) || (current === 'accepted' && next === 'in_progress') || (current === 'waiting_for_customer' && next === 'in_progress') || (current === 'revision_requested' && next === 'in_progress') || (current === 'in_progress' && next === 'delivered')))
   if (!allowed) return tr.jsonError(event, 403, 'این تغییر وضعیت برای حساب تو یا وضعیت فعلی مجاز نیست.')
+  if (isExpert && next === 'accepted') {
+    try {
+      const profile = $app.findFirstRecordByFilter('expert_profiles', 'user = {:user}', { user: actor.id })
+      const missing = tr.missingServices(profile, project)
+      if (missing.length) return tr.jsonError(event, 409, `برای پذیرش، این خدمت‌ها را با تأیید توانایی به خدمات پروفایلت اضافه کن: ${missing.join('، ')}`)
+    } catch (error) { return tr.jsonError(event, 409, error.message || 'پروفایل متخصص پیدا نشد.') }
+  }
   try {
     $app.runInTransaction((tx) => {
       const fresh = tx.findRecordById(tr.PROJECTS, project.id)
@@ -215,12 +274,22 @@ routerAdd('POST', '/api/trackreview/projects/{projectId}/feedback', (event) => {
   const title = String(body.title || '').trim()
   const description = String(body.description || '').trim()
   const fix = String(body.suggested_fix || '').trim()
+  const rawFeedbackServices = Array.isArray(body.service_types) && body.service_types.length ? body.service_types : tr.getProjectServices(project)
+  const feedbackServices = tr.normalizeServiceIds(rawFeedbackServices)
+  let expertProfile
+  try { expertProfile = $app.findFirstRecordByFilter('expert_profiles', 'user = {:user}', { user: expert.id }) } catch { return tr.jsonError(event, 400, 'پروفایل متخصص پیدا نشد.') }
+  let allowedFeedbackServices = tr.getProjectServices(project)
+  if (project.getString('request_type') === 'open') {
+    try { allowedFeedbackServices = tr.normalizeServiceIds($app.findFirstRecordByFilter('project_offers', 'project = {:project} && expert = {:expert} && status = "accepted"', { project: project.id, expert: expert.id }).getStringSlice('service_types')) } catch { return tr.jsonError(event, 400, 'دامنهٔ خدمت پیشنهاد پذیرفته‌شده پیدا نشد.') }
+  }
   if (!title || description.length < 20 || !fix || !['in_progress', 'revision_requested', 'delivered'].includes(project.getString('status'))) return tr.jsonError(event, 400, 'پروژه یا متن فیدبک کامل و آمادهٔ تحویل نیست.')
+  if (!feedbackServices.length || feedbackServices.length !== rawFeedbackServices.length || feedbackServices.some((id) => !allowedFeedbackServices.includes(id) || !tr.getServices(expertProfile).includes(id))) return tr.jsonError(event, 400, 'خدمت‌های فیدبک باید از دامنهٔ توافق‌شده و پروفایل متخصص انتخاب شوند.')
   try {
     let created
     $app.runInTransaction((tx) => {
       const fresh = tx.findRecordById(tr.PROJECTS, project.id)
-      created = tr.newRecord(tx, 'feedback', { project: fresh.id, expert: expert.id, category: body.category, title, description, timestamp: String(body.timestamp || ''), suggested_fix: fix })
+      const category = tr.SERVICE_CATALOG.find((item) => item.id === feedbackServices[0])?.specialty || 'Other'
+      created = tr.newRecord(tx, 'feedback', { project: fresh.id, expert: expert.id, category, service_types: feedbackServices, title, description, timestamp: String(body.timestamp || ''), suggested_fix: fix })
       if (fresh.getString('status') !== 'delivered') {
         fresh.set('status', 'delivered')
         fresh.set('delivered_at', new Date().toISOString())
@@ -269,6 +338,10 @@ routerAdd('POST', '/api/trackreview/projects/{projectId}/offers', (event) => {
   const price = Number(body.proposed_price || 0)
   if (!expert || !tr.hasRole(expert, 'expert') || !project || project.getString('request_type') !== 'open' || project.getString('status') !== 'pending') return tr.jsonError(event, 403, 'این درخواست عمومی دیگر برای پیشنهاد باز نیست.')
   if (message.length < 15 || !Number.isFinite(price) || price < 0) return tr.jsonError(event, 400, 'پیام پیشنهاد باید دست‌کم ۱۵ نویسه باشد و مبلغ معتبر وارد شود.')
+  const rawOfferServices = Array.isArray(body.service_types) && body.service_types.length ? body.service_types : tr.getProjectServices(project)
+  const offerServices = tr.normalizeServiceIds(rawOfferServices)
+  const requestedServices = tr.getProjectServices(project)
+  if (!offerServices.length || offerServices.length !== rawOfferServices.length || offerServices.some((id) => !requestedServices.includes(id))) return tr.jsonError(event, 400, 'خدمت‌های پیشنهاد باید از فهرست خدمات همین پروژه انتخاب شوند.')
   try {
     let offer
     $app.runInTransaction((tx) => {
@@ -278,8 +351,10 @@ routerAdd('POST', '/api/trackreview/projects/{projectId}/offers', (event) => {
       } catch {
         throw new Error('برای پیشنهاد به پروژهٔ عمومی، پروفایلت را عمومی کن و پذیرش درخواست را روشن کن.')
       }
-      if (!tr.getServices(profile).includes(project.getString('service_type'))) throw new Error('این خدمت در پروفایل متخصص ثبت نشده است؛ خدمت پروژه یا پروفایل را با هم تطبیق بدهید.')
-      offer = tr.newRecord(tx, 'project_offers', { project: project.id, expert: expert.id, expert_name: profile.getString('display_name'), proposed_price: price, message, status: 'pending' })
+      const availableServices = new Set(tr.getServices(profile))
+      const missing = offerServices.filter((serviceId) => !availableServices.has(serviceId))
+      if (missing.length) throw new Error(`برای پیشنهاد، ابتدا توانایی ارائهٔ این خدمت‌ها را تأیید و به پروفایل اضافه کن: ${missing.join('، ')}`)
+      offer = tr.newRecord(tx, 'project_offers', { project: project.id, expert: expert.id, expert_name: profile.getString('display_name'), proposed_price: price, message, status: 'pending', service_types: offerServices })
       tr.createEvent(tx, project.id, expert.id, 'offer_created', { offer: offer.id })
       tr.createNotification(tx, project.getString('artist'), expert.id, project.id, 'new_offer', 'پیشنهاد متخصص تازه', profile.getString('display_name'))
     })
@@ -298,7 +373,10 @@ routerAdd('POST', '/api/trackreview/offers/{offerId}/accept', (event) => {
       const project = tx.findRecordById(tr.PROJECTS, offer.getString('project'))
       if (project.getString('artist') !== artist.id || project.getString('status') !== 'pending' || project.getString('request_type') !== 'open' || offer.getString('status') !== 'pending') throw new Error('این پیشنهاد دیگر برای پذیرش معتبر نیست.')
       const profile = tx.findFirstRecordByFilter('expert_profiles', 'user = {:user}', { user: offer.getString('expert') })
-      if (!tr.getServices(profile).includes(project.getString('service_type'))) throw new Error('خدمت پروژه در پروفایل متخصص ثبت نشده است؛ پیشنهاد را نمی‌توان پذیرفت.')
+      const offeredServices = tr.normalizeServiceIds(offer.getStringSlice('service_types'))
+      const availableServices = new Set(tr.getServices(profile))
+      const missing = offeredServices.filter((serviceId) => !availableServices.has(serviceId))
+      if (!offeredServices.length || missing.length) throw new Error(`متخصص باید ابتدا توانایی ارائهٔ خدمت‌های پیشنهادشده را تأیید و به پروفایل اضافه کند: ${missing.join('، ')}`)
       project.set('selected_expert', offer.getString('expert'))
       project.set('expert_name', profile.getString('display_name'))
       project.set('status', 'accepted')

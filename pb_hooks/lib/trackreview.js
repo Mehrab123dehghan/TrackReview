@@ -1,5 +1,7 @@
 const SUBSCRIPTIONS = 'subscriptions'
 const CREDITS = 'credit_transactions'
+const SERVICE_CATALOG = JSON.parse(toString($os.readFile(`${__hooks}/lib/service-catalog.json`)))
+const SERVICE_NAMES = new Map(SERVICE_CATALOG.flatMap((service) => [service.id, service.label, ...(service.aliases || [])].map((name) => [String(name).trim().toLowerCase(), service.id])))
 const PLANS = {
   artist_free: { role: 'artist', name: 'هنرمند رایگان', price: 0, credits: 0, rank: 0 },
   artist_starter: { role: 'artist', name: 'هنرمند شروع', price: 249000, credits: 1, rank: 1 },
@@ -85,15 +87,47 @@ function findProject(app, id) {
 }
 
 function readJsonField(record, fieldName) {
-  try { return JSON.parse(toString(record.get(fieldName))) } catch { return {} }
+  try {
+    const raw = record.get(fieldName)
+    if (Array.isArray(raw) || (raw && typeof raw === 'object')) return raw
+    return JSON.parse(toString(raw))
+  } catch { return {} }
 }
 
 function getServices(profile) {
-  const services = readJsonField(profile, 'services')
-  if (Array.isArray(services) && services.length) return services
+  let services = []
+  try { services = profile.getStringSlice('services') } catch { /* older profile schema */ }
+  if (!services.length) {
+    const rawServices = readJsonField(profile, 'services')
+    if (Array.isArray(rawServices)) services = rawServices
+  }
+  if (services.length) return [...new Set(services.map(resolveServiceId).filter(Boolean))]
   const oldPriceMap = readJsonField(profile, 'service_prices')
-  const oldNames = Object.keys(oldPriceMap)
-  return oldNames.length ? oldNames : profile.getStringSlice('specialties')
+  const oldNames = Object.keys(oldPriceMap).map(resolveServiceId).filter(Boolean)
+  const legacySpecialties = profile.getStringSlice('specialties').map(resolveServiceId).filter(Boolean)
+  return [...new Set(oldNames.length ? oldNames : legacySpecialties)]
 }
 
-module.exports = { PROJECTS: 'projects', SUBSCRIPTIONS, CREDITS, PLANS, jsonError, hasRole, newRecord, createNotification, createEvent, getActiveSubscription, ensureFreePlan, applyCredit, findProject, readJsonField, getServices }
+function resolveServiceId(value) {
+  return SERVICE_NAMES.get(String(value || '').trim().toLowerCase()) || ''
+}
+
+function normalizeServiceIds(values) {
+  const items = Array.isArray(values) ? values : values ? [values] : []
+  return [...new Set(items.map(resolveServiceId).filter(Boolean))]
+}
+
+function getProjectServices(project) {
+  let stored = []
+  try { stored = project.getStringSlice('service_types') } catch { /* project created before multi-service migration */ }
+  if (!stored.length) stored = readJsonField(project, 'service_types')
+  const values = Array.isArray(stored) && stored.length ? stored : [project.getString('service_type')]
+  return normalizeServiceIds(values)
+}
+
+function missingServices(profile, project) {
+  const available = new Set(getServices(profile))
+  return getProjectServices(project).filter((serviceId) => !available.has(serviceId))
+}
+
+module.exports = { PROJECTS: 'projects', SUBSCRIPTIONS, CREDITS, PLANS, SERVICE_CATALOG, jsonError, hasRole, newRecord, createNotification, createEvent, getActiveSubscription, ensureFreePlan, applyCredit, findProject, readJsonField, getServices, resolveServiceId, normalizeServiceIds, getProjectServices, missingServices }

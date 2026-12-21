@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import BusinessCasePage from './pages/BusinessCasePage.jsx'
 import MvpPage from './pages/MvpPage.jsx'
 import LandingPage from './pages/LandingPage.jsx'
 import AuthPage from './pages/AuthPage.jsx'
 import PricingPage from './pages/PricingPage.jsx'
 import WorkspaceLayout from './components/WorkspaceLayout.jsx'
+import ToastViewport from './components/ToastViewport.jsx'
 import { activateWorkspaceRole, getAuthAccounts, getAuthSession, logout, onAuthChange, switchWorkspace } from './utils/auth.js'
 import './App.css'
 
@@ -67,7 +68,23 @@ function StudioBackdrop({ expressive = false }) {
 function App() {
   const [route, setRoute] = useState(readRoute)
   const [session, setSession] = useState(getAuthSession)
-  const [authNotice, setAuthNotice] = useState('')
+  const [toasts, setToasts] = useState([])
+  const toastSequence = useRef(0)
+  const recentToasts = useRef(new Map())
+
+  const notify = useCallback((message, kind = 'success') => {
+    const text = String(message ?? '').trim()
+    if (!text) return
+    const validKind = ['success', 'error', 'warning', 'info'].includes(kind) ? kind : 'info'
+    const key = `${validKind}:${text}`
+    const now = Date.now()
+    if (now - (recentToasts.current.get(key) ?? 0) < 1400) return
+    recentToasts.current.set(key, now)
+    for (const [noticeKey, time] of recentToasts.current) if (now - time > 12000) recentToasts.current.delete(noticeKey)
+    const toast = { id: ++toastSequence.current, message: text, kind: validKind }
+    setToasts((items) => [...items.filter((item) => `${item.kind}:${item.message}` !== key), toast].slice(-4))
+  }, [])
+  const dismissToast = useCallback((id) => setToasts((items) => items.filter((item) => item.id !== id)), [])
 
   useEffect(() => {
     const sync = () => { setRoute(readRoute()); setSession(getAuthSession()) }
@@ -89,27 +106,31 @@ function App() {
     let active = true
     switchWorkspace(session.userId, route.workspace).then((result) => {
       if (!active) return
-      if (result.session) setSession(result.session)
-      else setAuthNotice(result.error ?? 'تغییر نقش انجام نشد.')
+      if (result.session) {
+        setSession(result.session)
+        notify(`پنل ${route.workspace === 'artist' ? 'هنرمند' : 'متخصص'} فعال شد.`)
+      }
+      else notify(result.error ?? 'تغییر نقش انجام نشد.', 'error')
     })
     return () => { active = false }
-  }, [route, session])
+  }, [notify, route, session])
 
   function authenticated(nextSession, wasRegistered = false) {
     setSession(nextSession)
-    setAuthNotice(wasRegistered ? 'حساب PocketBase و پروفایل نقشت ساخته شد.' : '')
+    notify(wasRegistered ? `حساب و پروفایل ${nextSession.workspace === 'artist' ? 'هنرمند' : 'متخصص'} ساخته شد و وارد شدی.` : `ورود ${nextSession.workspace === 'artist' ? 'هنرمند' : 'متخصص'} موفق بود.`)
     navigateToHash(`#/${nextSession.workspace}/dashboard`)
   }
   function exitAccount() {
     logout()
     setSession(null)
+    notify('از حساب خارج شدی.', 'info')
     navigateToHash('#/')
   }
   function addWorkspaceRole(workspace) {
     if (!session) return
     activateWorkspaceRole(session.userId, workspace).then((result) => {
       if (result.session) authenticated(result.session)
-      else setAuthNotice(result.error ?? 'نقش اضافه نشد.')
+      else notify(result.error ?? 'نقش اضافه نشد.', 'error')
     })
   }
   function switchRole(workspace) {
@@ -117,26 +138,26 @@ function App() {
     switchWorkspace(session.userId, workspace).then((result) => {
       if (result.session) authenticated(result.session)
       else if (!account?.roles.includes(workspace)) navigateToHash(`#/activate/${workspace}`)
-      else setAuthNotice(result.error ?? 'تغییر نقش انجام نشد.')
+      else notify(result.error ?? 'تغییر نقش انجام نشد.', 'error')
     })
   }
 
   let content
   if (route.type === 'business') content = <BusinessCasePage />
   else if (route.type === 'pricing') content = <PricingPage account={account} />
-  else if (route.type === 'login' || route.type === 'register') content = <AuthPage key={`${route.type}-${route.workspace}`} workspace={route.workspace} mode={route.type} onAuthenticated={authenticated} />
+  else if (route.type === 'login' || route.type === 'register') content = <AuthPage key={`${route.type}-${route.workspace}`} workspace={route.workspace} mode={route.type} notify={notify} onAuthenticated={authenticated} />
   else if (route.type === 'activate') content = <section className="auth-page section-wrap"><div className="auth-card"><div className="eyebrow">همان حساب · نقش دیگر</div><h1>فعال‌کردن پنل {route.workspace === 'artist' ? 'هنرمند' : 'متخصص'}</h1><p className="auth-description">نقش تازه در همان حساب PocketBase ذخیره می‌شود و حساب تکراری نمی‌سازد. پس از فعال‌سازی نقش متخصص، پروفایلت را کامل کن تا در بازارگاه عمومی شوی.</p>{session && account ? <><button className="button button-primary" onClick={() => addWorkspaceRole(route.workspace)}>فعال‌کردن نقش و ورود</button><a className="text-link" href={`#/${session.workspace}/dashboard`}>بازگشت به پنل فعلی ←</a></> : <a className="button button-primary" href={`#/login/${route.workspace}`}>ورود به حساب</a>}</div></section>
   else if (route.type === 'workspace') {
-    if (!session) content = <AuthPage workspace={route.workspace} mode="login" onAuthenticated={authenticated} />
+    if (!session) content = <AuthPage workspace={route.workspace} mode="login" notify={notify} onAuthenticated={authenticated} />
     else if (!account?.roles.includes(route.workspace)) content = <section className="auth-page section-wrap"><div className="auth-card"><div className="eyebrow">دسترسی نقش‌محور</div><h1>این نقش برای حساب فعال نیست</h1><p className="auth-description">برای ورود به این محیط، نقش دوم را به همین حساب اضافه کن. حساب تازه‌ای ساخته نمی‌شود.</p><button className="button button-primary" onClick={() => addWorkspaceRole(route.workspace)}>فعال‌کردن نقش {route.workspace === 'artist' ? 'هنرمند' : 'متخصص'}</button><a className="text-link" href={`#/${session.workspace}/dashboard`}>بازگشت به پنل مجاز ←</a></div></section>
     else {
-      content = <WorkspaceLayout workspace={route.workspace} section={route.section} user={user} roles={account.roles} onLogout={exitAccount} onActivateRole={switchRole}><MvpPage userId={session.userId} workspace={route.workspace} section={route.section} projectId={route.projectId} /></WorkspaceLayout>
+      content = <WorkspaceLayout workspace={route.workspace} section={route.section} user={user} roles={account.roles} onLogout={exitAccount} onActivateRole={switchRole}><MvpPage userId={session.userId} workspace={route.workspace} section={route.section} projectId={route.projectId} notify={notify} /></WorkspaceLayout>
     }
   } else content = <LandingPage account={account} />
 
   const expressiveBackdrop = route.type === 'home' || route.type === 'login' || route.type === 'register' || route.type === 'activate'
 
-  return <div className={`app-shell${expressiveBackdrop ? ' app-shell-expressive' : ''}`} dir="rtl"><StudioBackdrop expressive={expressiveBackdrop} /><Navigation route={route} account={account} /><main>{authNotice && <div className="auth-global-notice section-wrap" role="status">{authNotice}<button type="button" onClick={() => setAuthNotice('')} aria-label="بستن پیام">×</button></div>}{content}</main><footer className="site-footer"><span>ترک‌ریویو <span className="footer-muted">— بازخوردی برای قدم بعدی</span></span><span>نمونهٔ دانشگاهی • ورود از PocketBase • خرید و پرداخت دمو</span></footer></div>
+  return <div className={`app-shell${expressiveBackdrop ? ' app-shell-expressive' : ''}`} dir="rtl"><StudioBackdrop expressive={expressiveBackdrop} /><ToastViewport toasts={toasts} onDismiss={dismissToast} /><Navigation route={route} account={account} /><main>{content}</main><footer className="site-footer"><span>ترک‌ریویو <span className="footer-muted">— بازخوردی برای قدم بعدی</span></span><span>نمونهٔ دانشگاهی • ورود از PocketBase • خرید و پرداخت دمو</span></footer></div>
 }
 
 export default App
