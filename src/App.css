@@ -191,6 +191,7 @@ h1, h2, p { margin: 0; }
 .workspace-content .workspace-request { display: block; width: 100%; min-width: 0; }
 .workspace-content .backend-request-form { width: 100%; }
 .workspace-content .backend-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 16px; margin-top: 20px; }
+.workspace-content .field-help { color: #a79eaf; font-size: 12px; line-height: 1.65; font-weight: 400; }
 .workspace-content .backend-field-wide { grid-column: 1 / -1; }
 .workspace-content .backend-request-form .form-bottom p { max-width: none; flex: 1; }
 
