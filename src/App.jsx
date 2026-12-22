@@ -6,6 +6,7 @@ import AuthPage from './pages/AuthPage.jsx'
 import PricingPage from './pages/PricingPage.jsx'
 import WorkspaceLayout from './components/WorkspaceLayout.jsx'
 import ToastViewport from './components/ToastViewport.jsx'
+import UiIcon from './components/UiIcon.jsx'
 import { activateWorkspaceRole, getAuthAccounts, getAuthSession, logout, onAuthChange, switchWorkspace } from './utils/auth.js'
 import './App.css'
 
@@ -146,7 +147,7 @@ function App() {
   if (route.type === 'business') content = <BusinessCasePage />
   else if (route.type === 'pricing') content = <PricingPage account={account} />
   else if (route.type === 'login' || route.type === 'register') content = <AuthPage key={`${route.type}-${route.workspace}`} workspace={route.workspace} mode={route.type} notify={notify} onAuthenticated={authenticated} />
-  else if (route.type === 'activate') content = <section className="auth-page section-wrap"><div className="auth-card"><div className="eyebrow">همان حساب · نقش دیگر</div><h1>فعال‌کردن پنل {route.workspace === 'artist' ? 'هنرمند' : 'متخصص'}</h1><p className="auth-description">نقش تازه در همان حساب PocketBase ذخیره می‌شود و حساب تکراری نمی‌سازد. پس از فعال‌سازی نقش متخصص، پروفایلت را کامل کن تا در بازارگاه عمومی شوی.</p>{session && account ? <><button className="button button-primary" onClick={() => addWorkspaceRole(route.workspace)}>فعال‌کردن نقش و ورود</button><a className="text-link" href={`#/${session.workspace}/dashboard`}>بازگشت به پنل فعلی ←</a></> : <a className="button button-primary" href={`#/login/${route.workspace}`}>ورود به حساب</a>}</div></section>
+  else if (route.type === 'activate') content = <section className="auth-page section-wrap"><div className="auth-card"><div className="eyebrow">همان حساب · نقش دیگر</div><h1>فعال‌کردن پنل {route.workspace === 'artist' ? 'هنرمند' : 'متخصص'}</h1><p className="auth-description">نقش تازه در همان حساب PocketBase ذخیره می‌شود و حساب تکراری نمی‌سازد. پس از فعال‌سازی نقش متخصص، پروفایلت را کامل کن تا در بازارگاه عمومی شوی.</p>{session && account ? <div className="activation-actions"><button className="button button-primary" onClick={() => addWorkspaceRole(route.workspace)}>فعال‌کردن نقش و ورود</button><a className="button button-quiet" href={`#/${session.workspace}/dashboard`}><UiIcon name="arrowLeft" />بازگشت به پنل فعلی</a></div> : <a className="button button-primary" href={`#/login/${route.workspace}`}>ورود به حساب</a>}</div></section>
   else if (route.type === 'workspace') {
     if (!session) content = <AuthPage workspace={route.workspace} mode="login" notify={notify} onAuthenticated={authenticated} />
     else if (!account?.roles.includes(route.workspace)) content = <section className="auth-page section-wrap"><div className="auth-card"><div className="eyebrow">دسترسی نقش‌محور</div><h1>این نقش برای حساب فعال نیست</h1><p className="auth-description">برای ورود به این محیط، نقش دوم را به همین حساب اضافه کن. حساب تازه‌ای ساخته نمی‌شود.</p><button className="button button-primary" onClick={() => addWorkspaceRole(route.workspace)}>فعال‌کردن نقش {route.workspace === 'artist' ? 'هنرمند' : 'متخصص'}</button><a className="text-link" href={`#/${session.workspace}/dashboard`}>بازگشت به پنل مجاز ←</a></div></section>
