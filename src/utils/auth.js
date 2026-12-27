@@ -180,19 +180,42 @@ async function restoreSession() {
 
 export function initializeAuth() {
   if (!initialization) {
-    if (supabase) supabase.auth.onAuthStateChange((event) => {
+    if (supabase) supabase.auth.onAuthStateChange((event, authSession) => {
       if (event === 'SIGNED_OUT') {
         generation++
         linkedPocketBaseRecord = null
         pb.authStore.clear()
         publish(null, null)
       } else if (event === 'SIGNED_IN' && !operationInProgress) {
-        setTimeout(() => { if (!operationInProgress) void restoreSession() }, 0)
+        setTimeout(async () => {
+          await initialization
+          if (!operationInProgress && currentSession?.supabaseUserId !== authSession?.user.id) await restoreSession()
+        }, 0)
       }
     })
     initialization = restoreSession()
   }
   return initialization
+}
+
+// Supabase's browser client processes the confirmation fragment during initialization.
+// The query marker survives removal of the tokens and keeps the hash router separate.
+export async function consumeEmailConfirmation() {
+  const url = new URL(window.location.href)
+  if (url.searchParams.get('auth_callback') !== 'signup') return null
+  let error
+  try {
+    if (!supabase) throw new Error('تنظیمات Supabase در دسترس نیست.')
+    const initialized = await supabase.auth.initialize()
+    if (initialized.error) throw initialized.error
+    if (!currentSession) throw new Error('نشست یا پروفایل بازیابی نشد؛ دوباره وارد حساب شو.')
+  } catch {
+    error = 'تأیید یا بازیابی نشست انجام نشد. اگر ایمیل تأیید شده است، دوباره وارد حساب شو.'
+  }
+  for (const key of ['auth_callback', 'code', 'error', 'error_code', 'error_description']) url.searchParams.delete(key)
+  url.hash = ''
+  window.history.replaceState(window.history.state, '', url.toString())
+  return error ? { error } : { session: currentSession }
 }
 
 export async function login(email, password, workspace) {
@@ -223,9 +246,11 @@ export async function register({ email, username, password, displayName, workspa
   let signedIn = false
   try {
     requireSupabase()
-    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: {
-      username: normalizedUsername, display_name: name, requested_role: workspace,
-    } } })
+    const redirectOrigin = import.meta.env.DEV ? window.location.origin : 'https://track-review-two.vercel.app'
+    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: {
+      emailRedirectTo: `${redirectOrigin}/?auth_callback=signup`,
+      data: { username: normalizedUsername, display_name: name, requested_role: workspace },
+    } })
     if (error) throw error
     if (!data.session) return { pendingConfirmation: true }
     signedIn = true

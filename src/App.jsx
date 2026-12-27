@@ -8,7 +8,7 @@ import WorkspaceLayout from './components/WorkspaceLayout.jsx'
 import ToastViewport from './components/ToastViewport.jsx'
 import UiIcon from './components/UiIcon.jsx'
 import DisconnectedWorkspace from './components/DisconnectedWorkspace.jsx'
-import { activateWorkspaceRole, getAuthAccounts, getAuthSession, initializeAuth, logout, onAuthChange, switchWorkspace } from './utils/auth.js'
+import { activateWorkspaceRole, consumeEmailConfirmation, getAuthAccounts, getAuthSession, initializeAuth, logout, onAuthChange, switchWorkspace } from './utils/auth.js'
 import './App.css'
 
 function navigateToHash(hash) {
@@ -74,6 +74,7 @@ function App() {
   const [toasts, setToasts] = useState([])
   const toastSequence = useRef(0)
   const recentToasts = useRef(new Map())
+  const confirmationHandled = useRef(false)
 
   const notify = useCallback((message, kind = 'success') => {
     const text = String(message ?? '').trim()
@@ -101,6 +102,21 @@ function App() {
   const accounts = getAuthAccounts()
   const account = session ? accounts.find((item) => item.userId === session.userId) : null
   const user = account?.user
+
+  useEffect(() => {
+    if (!authReady || confirmationHandled.current || new URLSearchParams(window.location.search).get('auth_callback') !== 'signup') return
+    confirmationHandled.current = true
+    void consumeEmailConfirmation().then((result) => {
+      if (result?.session) {
+        setSession(result.session)
+        notify('ایمیل تأیید شد و وارد حساب شدی.', 'success')
+        navigateToHash(`#/${result.session.workspace}/dashboard`)
+      } else {
+        notify(result?.error ?? 'بازیابی نشست انجام نشد.', 'error')
+        navigateToHash('#/login/artist')
+      }
+    })
+  }, [authReady, notify])
 
   useEffect(() => {
     if (authReady && route.type === 'workspace' && !session) navigateToHash(`#/login/${route.workspace}`)
