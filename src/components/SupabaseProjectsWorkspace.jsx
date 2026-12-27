@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { loadOwnProjects } from '../services/supabaseProjects.js'
 import SupabaseProjectDraft from './SupabaseProjectDraft.jsx'
+import { loadSupabaseSubscriptions } from '../services/supabaseSubscriptions.js'
 
 const statuses = {
   pending: 'در انتظار', accepted: 'پذیرفته‌شده', in_progress: 'در حال انجام',
@@ -14,6 +15,15 @@ export default function SupabaseProjectsWorkspace({ session, workspace, section,
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
+  const [balance, setBalance] = useState(null)
+  useEffect(() => {
+    if (workspace !== 'artist' || section !== 'dashboard') return
+    let active = true
+    loadSupabaseSubscriptions(session.supabaseUserId, workspace, false)
+      .then((result) => { if (active) setBalance(result.activeSubscription?.credits_remaining ?? 0) })
+      .catch(() => { if (active) setBalance(null) })
+    return () => { active = false }
+  }, [session.supabaseUserId, workspace, section, revision])
   useEffect(() => {
     let active = true
     loadOwnProjects(session.supabaseUserId, workspace)
@@ -27,6 +37,7 @@ export default function SupabaseProjectsWorkspace({ session, workspace, section,
   const title = section === 'dashboard' ? 'نمای کلی' : 'پروژه‌های من'
   return <section className="workspace-page">
     <header className="workspace-page-heading"><div><div className="eyebrow">{workspace === 'artist' ? 'پنل هنرمند' : 'پنل متخصص'}</div><h1>{title}</h1><p>پروژه‌های مرتبط با حساب تو در Supabase</p></div></header>
+    {workspace === 'artist' && section === 'dashboard' && <div className="credit-balance"><span>اعتبار پروژهٔ باقی‌مانده</span><strong>{balance ?? '—'}</strong><a className="button button-quiet" href="#/artist/subscription">مدیریت اشتراک</a></div>}
     {workspace === 'artist' && section === 'projects' && !projectId && <SupabaseProjectDraft userId={session.supabaseUserId} onCreated={() => setRevision((n) => n + 1)} />}
     {loading ? <p role="status">در حال دریافت پروژه‌ها…</p> : error ? <div className="empty-state" role="alert"><p>{error}</p><button className="button button-quiet" onClick={() => { setLoading(true); setError(''); setRevision((n) => n + 1) }}>تلاش دوباره</button></div>
       : projectId ? selected ? <article className="settings-panel"><h2>{selected.title}</h2><p>{selected.description}</p><p>وضعیت: {statuses[selected.status] ?? selected.status}</p><p>خدمت: {selected.service_type}</p><p>سبک: {selected.genre || 'ثبت نشده'}</p><a className="button button-quiet" href={`#/${workspace}/projects`}>بازگشت به پروژه‌ها</a></article> : <p>پروژه‌ای با این شناسه در حساب پیدا نشد.</p>

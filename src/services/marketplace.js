@@ -121,6 +121,14 @@ export async function createDemoSubscription(planId, idempotencyKey) {
   try { return await pb.send('/api/trackreview/subscriptions/demo', { method: 'POST', body: { plan_id: planId, idempotency_key: idempotencyKey } }) } catch (error) { return { error: reportable(error) } }
 }
 
+export async function loadLegacyActiveSubscription(userId, role) {
+  const result = await pb.collection('subscriptions').getList(1, 20, {
+    filter: pb.filter('artist = {:user} && role = {:role} && status = "active"', { user: userId, role }),
+    sort: '-created',
+  })
+  return result.items.find((item) => item.expires_at && new Date(item.expires_at) > new Date()) ?? null
+}
+
 export async function changeProjectStatus(projectId, status, reason = '') {
   try { return await pb.send(`/api/trackreview/projects/${projectId}/transition`, { method: 'POST', body: { status, reason } }) } catch (error) { return { error: reportable(error) } }
 }

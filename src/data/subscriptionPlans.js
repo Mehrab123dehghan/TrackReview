@@ -22,6 +22,11 @@ export function getPlanById(id) {
   return subscriptionPlans.find((plan) => plan.id === id) ?? null
 }
 
+export function getUpgradeablePlans(role, activePlanId) {
+  const active = getPlanById(activePlanId)
+  return getPlansForRole(role).filter((plan) => plan.monthlyPrice > 0 && (!active || plan.rank > active.rank))
+}
+
 export function formatToman(amount) {
   return new Intl.NumberFormat('fa-IR').format(amount)
 }

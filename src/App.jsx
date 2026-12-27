@@ -9,6 +9,7 @@ import ToastViewport from './components/ToastViewport.jsx'
 import UiIcon from './components/UiIcon.jsx'
 import DisconnectedWorkspace from './components/DisconnectedWorkspace.jsx'
 import SupabaseProjectsWorkspace from './components/SupabaseProjectsWorkspace.jsx'
+import SupabaseSubscriptionWorkspace from './components/SupabaseSubscriptionWorkspace.jsx'
 import { activateWorkspaceRole, consumeEmailConfirmation, getAuthAccounts, getAuthSession, initializeAuth, logout, onAuthChange, switchWorkspace } from './utils/auth.js'
 import './App.css'
 
@@ -175,8 +176,10 @@ function App() {
     else if (!session) content = <AuthPage workspace={route.workspace} mode="login" notify={notify} onAuthenticated={authenticated} />
     else if (!account?.roles.includes(route.workspace)) content = <section className="auth-page section-wrap"><div className="auth-card"><div className="eyebrow">دسترسی نقش‌محور</div><h1>این نقش برای حساب فعال نیست</h1><p className="auth-description">برای ورود به این محیط، نقش دوم را به همین حساب اضافه کن. حساب تازه‌ای ساخته نمی‌شود.</p><button className="button button-primary" onClick={() => addWorkspaceRole(route.workspace)}>فعال‌کردن نقش {route.workspace === 'artist' ? 'هنرمند' : 'متخصص'}</button><a className="text-link" href={`#/${session.workspace}/dashboard`}>بازگشت به پنل مجاز ←</a></div></section>
     else {
-      content = <WorkspaceLayout workspace={route.workspace} section={route.section} user={user} roles={account.roles} onLogout={exitAccount} onActivateRole={switchRole}>{session.pocketBaseConnected
-        ? <MvpPage userId={session.userId} workspace={route.workspace} section={route.section} projectId={route.projectId} notify={notify} />
+      content = <WorkspaceLayout workspace={route.workspace} section={route.section} user={user} roles={account.roles} onLogout={exitAccount} onActivateRole={switchRole}>{route.section === 'subscription'
+        ? <SupabaseSubscriptionWorkspace key={session.supabaseUserId + route.workspace} userId={session.supabaseUserId} legacyUserId={session.pocketBaseConnected ? session.userId : null} role={route.workspace} notify={notify} />
+        : session.pocketBaseConnected
+        ? <MvpPage userId={session.userId} supabaseUserId={session.supabaseUserId} workspace={route.workspace} section={route.section} projectId={route.projectId} notify={notify} />
         : ['dashboard', 'projects'].includes(route.section)
           ? <SupabaseProjectsWorkspace key={session.supabaseUserId + route.workspace} session={session} workspace={route.workspace} section={route.section} projectId={route.projectId} />
           : <DisconnectedWorkspace key={route.section} session={session} section={route.section} notify={notify} />}</WorkspaceLayout>
