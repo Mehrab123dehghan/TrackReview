@@ -1,5 +1,6 @@
 import { supabase } from './supabase.js'
 import { validateAudioFile } from './marketplace.js'
+import { hashAudioFile } from './projectSubmissionDraft.js'
 
 export async function uploadAndSubmitProject({ userId, requestId, file, title, description, genre, services, onProgress }) {
   const bucket = import.meta.env.VITE_SUPABASE_AUDIO_BUCKET?.trim()
@@ -13,10 +14,18 @@ export async function uploadAndSubmitProject({ userId, requestId, file, title, d
     contentType: fileType === 'mp3' ? 'audio/mpeg' : 'audio/wav',
     upsert: false,
   })
-  // A retry can reuse the same uploaded file after a response was lost.
-  if (uploadError && !['Duplicate', 'ResourceAlreadyExists'].includes(uploadError.error)
-    && uploadError.statusCode !== '409') {
-    throw new Error('ارسال فایل انجام نشد. اتصال و تنظیمات فضای ذخیره را بررسی کن.')
+  if (uploadError) {
+    const duplicate = ['Duplicate', 'ResourceAlreadyExists'].includes(uploadError.error)
+      || Number(uploadError.statusCode ?? uploadError.status) === 409
+    if (!duplicate) {
+      throw new Error('ارسال فایل انجام نشد. اتصال و تنظیمات فضای ذخیره را بررسی کن.')
+    }
+    // A lost upload response may leave the object in place. Compare its bytes
+    // before allowing the database transaction to reference it.
+    const { data: existing, error: downloadError } = await supabase.storage.from(bucket).download(path)
+    if (downloadError || !existing || await hashAudioFile(existing) !== await hashAudioFile(file)) {
+      throw new Error('فایل موجود با فایل انتخاب‌شده تطبیق داده نشد. ثبت پروژه متوقف شد.')
+    }
   }
   onProgress('در حال ثبت پروژه و اعتبار…')
   const { data, error } = await supabase.rpc('trackreview_create_project', {
