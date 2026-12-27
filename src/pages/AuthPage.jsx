@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { login, register } from '../utils/auth.js'
 
 const roleNames = { artist: 'هنرمند', expert: 'متخصص' }
@@ -10,12 +10,14 @@ export default function AuthPage({ workspace, mode, onAuthenticated, notify }) {
   const [confirmation, setConfirmation] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [busy, setBusy] = useState(false)
+  const submitting = useRef(false)
   const isRegister = mode === 'register'
 
   async function submit(event) {
     event.preventDefault()
-    if (busy) return
+    if (submitting.current) return
     if (isRegister && password !== confirmation) return notify('تکرار گذرواژه با گذرواژه یکسان نیست.', 'error')
+    submitting.current = true
     setBusy(true)
     try {
       const result = isRegister
@@ -31,6 +33,7 @@ export default function AuthPage({ workspace, mode, onAuthenticated, notify }) {
     } catch (error) {
       notify(error?.message || 'ارتباط با سرور برقرار نشد؛ دوباره تلاش کن.', 'error')
     } finally {
+      submitting.current = false
       setBusy(false)
     }
   }
@@ -43,7 +46,7 @@ export default function AuthPage({ workspace, mode, onAuthenticated, notify }) {
       <p className="auth-description">برای ورود یا ساخت حساب از ایمیل خود استفاده کن.</p>
       <form className="auth-form" onSubmit={submit}>
         {isRegister && <label className="field"><span>نام نمایشی</span><input required minLength="2" maxLength="60" value={displayName} onChange={(event) => setDisplayName(event.target.value)} autoComplete="name" /></label>}
-        {isRegister && <label className="field"><span>نام کاربری</span><input required minLength="3" maxLength="24" pattern="[A-Za-z0-9_\\-]+" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" /></label>}
+        {isRegister && <label className="field"><span>نام کاربری</span><input required minLength="3" maxLength="24" pattern="(?:[A-Za-z0-9_]|-)+" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" /></label>}
         <label className="field"><span>ایمیل</span><input required type="email" dir="ltr" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" /></label>
         <label className="field"><span>گذرواژه</span><input required minLength="8" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={isRegister ? 'new-password' : 'current-password'} /></label>
         {isRegister && <label className="field"><span>تکرار گذرواژه</span><input required minLength="8" type="password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} autoComplete="new-password" /></label>}

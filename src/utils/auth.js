@@ -130,6 +130,7 @@ async function clearFailedLogin() {
 
 function readableError(error) {
   if (!navigator.onLine) return 'ارتباط شبکه در دسترس نیست.'
+  if (error?.status === 429) return 'تعداد درخواست‌ها بیش از حد مجاز است. کمی صبر کن و سپس دوباره تلاش کن.'
   if (error?.code === 'invalid_credentials' || error?.message === 'Invalid login credentials') return 'ایمیل یا گذرواژه درست نیست.'
   if (error?.message === 'Email not confirmed') return 'ابتدا ایمیل حساب را تأیید کن.'
   return error?.message || 'ورود انجام نشد؛ دوباره تلاش کن.'
@@ -212,6 +213,7 @@ export async function login(email, password, workspace) {
 }
 
 export async function register({ email, username, password, displayName, workspace }) {
+  if (operationInProgress) return { error: 'درخواست احراز هویت در حال انجام است.' }
   const normalizedUsername = username.trim().toLowerCase()
   const name = displayName.trim()
   if (!/^[a-z0-9_-]{3,24}$/.test(normalizedUsername)) return { error: 'نام کاربری باید ۳ تا ۲۴ حرف انگلیسی، عدد، خط تیره یا زیرخط باشد.' }
