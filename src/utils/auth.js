@@ -42,7 +42,9 @@ function requireSupabase() {
 }
 
 async function loadProfile(userId) {
-  const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).single()
+  const { data, error, status } = await supabase.from('profiles').select('*').eq('id', userId).single()
+  if (status === 0 || isNetworkError(error)) throw new Error('ارتباط با Supabase برقرار نشد. اینترنت و دسترسی به سرویس را بررسی کن و دوباره تلاش کن.')
+  if (status === 429) throw new Error('درخواست‌های پروفایل بیش از حد مجاز است. کمی صبر کن و دوباره تلاش کن.')
   if (error || !data) throw new Error('پروفایل Supabase در دسترس نیست؛ تنظیمات پیشنهادی دسترسی و ساخت پروفایل باید بررسی شود.')
   if (data.account_status !== 'active') throw new Error('این حساب در حال حاضر فعال نیست.')
   return data
@@ -128,9 +130,16 @@ async function clearFailedLogin() {
   if (supabase) await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
 }
 
-function readableError(error) {
+function isNetworkError(error) {
+  return error?.status === 0 || /failed to fetch|fetch failed|networkerror|network request failed|load failed/i.test(error?.message ?? '')
+}
+
+function readableError(error, action = 'login') {
   if (!navigator.onLine) return 'ارتباط شبکه در دسترس نیست.'
-  if (error?.status === 429) return 'تعداد درخواست‌ها بیش از حد مجاز است. کمی صبر کن و سپس دوباره تلاش کن.'
+  if (isNetworkError(error)) return 'ارتباط با Supabase برقرار نشد. اینترنت و دسترسی به سرویس را بررسی کن و دوباره تلاش کن.'
+  if (error?.status === 429) return action === 'register'
+    ? 'درخواست ثبت‌نام یا ارسال ایمیل موقتاً محدود شده است. کمی صبر کن و دوباره تلاش کن.'
+    : 'درخواست ورود موقتاً محدود شده است. کمی صبر کن و دوباره تلاش کن.'
   if (error?.code === 'invalid_credentials' || error?.message === 'Invalid login credentials') return 'ایمیل یا گذرواژه درست نیست.'
   if (error?.message === 'Email not confirmed') return 'ابتدا ایمیل حساب را تأیید کن.'
   return error?.message || 'ورود انجام نشد؛ دوباره تلاش کن.'
@@ -219,6 +228,7 @@ export async function consumeEmailConfirmation() {
 }
 
 export async function login(email, password, workspace) {
+  if (operationInProgress) return { error: 'درخواست احراز هویت در حال انجام است.' }
   operationInProgress = true
   generation++
   let signedIn = false
@@ -257,7 +267,7 @@ export async function register({ email, username, password, displayName, workspa
     return { session: await finishLogin(data.user, workspace) }
   } catch (error) {
     if (signedIn) await clearFailedLogin()
-    return { error: readableError(error) }
+    return { error: readableError(error, 'register') }
   } finally { operationInProgress = false }
 }
 
