@@ -7,7 +7,8 @@ import PricingPage from './pages/PricingPage.jsx'
 import WorkspaceLayout from './components/WorkspaceLayout.jsx'
 import ToastViewport from './components/ToastViewport.jsx'
 import UiIcon from './components/UiIcon.jsx'
-import { activateWorkspaceRole, getAuthAccounts, getAuthSession, logout, onAuthChange, switchWorkspace } from './utils/auth.js'
+import DisconnectedWorkspace from './components/DisconnectedWorkspace.jsx'
+import { activateWorkspaceRole, getAuthAccounts, getAuthSession, initializeAuth, logout, onAuthChange, switchWorkspace } from './utils/auth.js'
 import './App.css'
 
 function navigateToHash(hash) {
@@ -69,6 +70,7 @@ function StudioBackdrop({ expressive = false }) {
 function App() {
   const [route, setRoute] = useState(readRoute)
   const [session, setSession] = useState(getAuthSession)
+  const [authReady, setAuthReady] = useState(false)
   const [toasts, setToasts] = useState([])
   const toastSequence = useRef(0)
   const recentToasts = useRef(new Map())
@@ -91,7 +93,9 @@ function App() {
     const sync = () => { setRoute(readRoute()); setSession(getAuthSession()) }
     window.addEventListener('hashchange', sync)
     const unsubscribeAuth = onAuthChange(setSession)
-    return () => { window.removeEventListener('hashchange', sync); unsubscribeAuth() }
+    let active = true
+    initializeAuth().finally(() => { if (active) setAuthReady(true) })
+    return () => { active = false; window.removeEventListener('hashchange', sync); unsubscribeAuth() }
   }, [])
 
   const accounts = getAuthAccounts()
@@ -99,8 +103,8 @@ function App() {
   const user = account?.user
 
   useEffect(() => {
-    if (route.type === 'workspace' && !session) navigateToHash(`#/login/${route.workspace}`)
-  }, [route, session])
+    if (authReady && route.type === 'workspace' && !session) navigateToHash(`#/login/${route.workspace}`)
+  }, [authReady, route, session])
 
   useEffect(() => {
     if (route.type !== 'workspace' || !session || session.workspace === route.workspace) return undefined
@@ -121,8 +125,9 @@ function App() {
     notify(wasRegistered ? `حساب و پروفایل ${nextSession.workspace === 'artist' ? 'هنرمند' : 'متخصص'} ساخته شد و وارد شدی.` : `ورود ${nextSession.workspace === 'artist' ? 'هنرمند' : 'متخصص'} موفق بود.`)
     navigateToHash(`#/${nextSession.workspace}/dashboard`)
   }
-  function exitAccount() {
-    logout()
+  async function exitAccount() {
+    const result = await logout()
+    if (result.error) return notify(result.error, 'error')
     setSession(null)
     notify('از حساب خارج شدی.', 'info')
     navigateToHash('#/')
@@ -147,18 +152,19 @@ function App() {
   if (route.type === 'business') content = <BusinessCasePage />
   else if (route.type === 'pricing') content = <PricingPage account={account} />
   else if (route.type === 'login' || route.type === 'register') content = <AuthPage key={`${route.type}-${route.workspace}`} workspace={route.workspace} mode={route.type} notify={notify} onAuthenticated={authenticated} />
-  else if (route.type === 'activate') content = <section className="auth-page section-wrap"><div className="auth-card"><div className="eyebrow">همان حساب · نقش دیگر</div><h1>فعال‌کردن پنل {route.workspace === 'artist' ? 'هنرمند' : 'متخصص'}</h1><p className="auth-description">نقش تازه در همان حساب PocketBase ذخیره می‌شود و حساب تکراری نمی‌سازد. پس از فعال‌سازی نقش متخصص، پروفایلت را کامل کن تا در بازارگاه عمومی شوی.</p>{session && account ? <div className="activation-actions"><button className="button button-primary" onClick={() => addWorkspaceRole(route.workspace)}>فعال‌کردن نقش و ورود</button><a className="button button-quiet" href={`#/${session.workspace}/dashboard`}><UiIcon name="arrowLeft" />بازگشت به پنل فعلی</a></div> : <a className="button button-primary" href={`#/login/${route.workspace}`}>ورود به حساب</a>}</div></section>
+  else if (route.type === 'activate') content = <section className="auth-page section-wrap"><div className="auth-card"><div className="eyebrow">همان حساب · نقش دیگر</div><h1>فعال‌کردن پنل {route.workspace === 'artist' ? 'هنرمند' : 'متخصص'}</h1><p className="auth-description">نقش تازه به همین حساب اضافه می‌شود. برای انتشار پروفایل متخصص در بازارگاه، اطلاعات تخصصی را تکمیل کن.</p>{session && account ? <div className="activation-actions"><button className="button button-primary" onClick={() => addWorkspaceRole(route.workspace)}>فعال‌کردن نقش و ورود</button><a className="button button-quiet" href={`#/${session.workspace}/dashboard`}><UiIcon name="arrowLeft" />بازگشت به پنل فعلی</a></div> : <a className="button button-primary" href={`#/login/${route.workspace}`}>ورود به حساب</a>}</div></section>
   else if (route.type === 'workspace') {
-    if (!session) content = <AuthPage workspace={route.workspace} mode="login" notify={notify} onAuthenticated={authenticated} />
+    if (!authReady) content = <section className="empty-state" role="status">در حال بازیابی نشست…</section>
+    else if (!session) content = <AuthPage workspace={route.workspace} mode="login" notify={notify} onAuthenticated={authenticated} />
     else if (!account?.roles.includes(route.workspace)) content = <section className="auth-page section-wrap"><div className="auth-card"><div className="eyebrow">دسترسی نقش‌محور</div><h1>این نقش برای حساب فعال نیست</h1><p className="auth-description">برای ورود به این محیط، نقش دوم را به همین حساب اضافه کن. حساب تازه‌ای ساخته نمی‌شود.</p><button className="button button-primary" onClick={() => addWorkspaceRole(route.workspace)}>فعال‌کردن نقش {route.workspace === 'artist' ? 'هنرمند' : 'متخصص'}</button><a className="text-link" href={`#/${session.workspace}/dashboard`}>بازگشت به پنل مجاز ←</a></div></section>
     else {
-      content = <WorkspaceLayout workspace={route.workspace} section={route.section} user={user} roles={account.roles} onLogout={exitAccount} onActivateRole={switchRole}><MvpPage userId={session.userId} workspace={route.workspace} section={route.section} projectId={route.projectId} notify={notify} /></WorkspaceLayout>
+      content = <WorkspaceLayout workspace={route.workspace} section={route.section} user={user} roles={account.roles} onLogout={exitAccount} onActivateRole={switchRole}>{session.pocketBaseConnected ? <MvpPage userId={session.userId} workspace={route.workspace} section={route.section} projectId={route.projectId} notify={notify} /> : <DisconnectedWorkspace key={route.section} session={session} section={route.section} notify={notify} />}</WorkspaceLayout>
     }
   } else content = <LandingPage account={account} />
 
   const expressiveBackdrop = route.type === 'home' || route.type === 'login' || route.type === 'register' || route.type === 'activate'
 
-  return <div className={`app-shell${expressiveBackdrop ? ' app-shell-expressive' : ''}`} dir="rtl"><StudioBackdrop expressive={expressiveBackdrop} /><ToastViewport toasts={toasts} onDismiss={dismissToast} /><Navigation route={route} account={account} /><main>{content}</main><footer className="site-footer"><span>ترک‌ریویو <span className="footer-muted">— بازخوردی برای قدم بعدی</span></span><span>نمونهٔ دانشگاهی • ورود از PocketBase • خرید و پرداخت دمو</span></footer></div>
+  return <div className={`app-shell${expressiveBackdrop ? ' app-shell-expressive' : ''}`} dir="rtl"><StudioBackdrop expressive={expressiveBackdrop} /><ToastViewport toasts={toasts} onDismiss={dismissToast} /><Navigation route={route} account={account} /><main>{content}</main><footer className="site-footer"><span>ترک‌ریویو <span className="footer-muted">— بازخوردی برای قدم بعدی</span></span><span>نمونهٔ دانشگاهی • ورود از Supabase • خرید و پرداخت دمو</span></footer></div>
 }
 
 export default App

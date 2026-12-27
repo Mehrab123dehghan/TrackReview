@@ -1,9 +1,14 @@
 import PocketBase from 'pocketbase'
 
 export const authCollection = 'trackreview_users'
-export const pocketBaseConfigured = Boolean(import.meta.env.VITE_POCKETBASE_URL) || import.meta.env.DEV
-export const pocketBaseUrl = import.meta.env.VITE_POCKETBASE_URL || (import.meta.env.DEV ? 'http://127.0.0.1:8090' : window.location.origin)
+export const pocketBaseUrl = import.meta.env.VITE_POCKETBASE_URL?.trim() || ''
+export const pocketBaseConfigured = Boolean(pocketBaseUrl)
 export const pb = new PocketBase(pocketBaseUrl)
+// PocketBase otherwise resolves an empty URL against the current site.
+pb.beforeSend = (url, options) => {
+  if (!pocketBaseConfigured) throw new Error('نشانی PocketBase برای این قابلیت تنظیم نشده است.')
+  return { url, options }
+}
 // React StrictMode may start the same read twice in development; do not abort the request used by the mounted view.
 pb.autoCancellation(false)
 

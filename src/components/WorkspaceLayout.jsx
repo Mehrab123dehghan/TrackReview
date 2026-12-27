@@ -24,7 +24,7 @@ export default function WorkspaceLayout({ workspace, section, user, roles, onLog
       <nav className="workspace-nav" aria-label={`ناوبری ${title}`}>{navItems[workspace].map(([id, label, icon]) => <a key={`${workspace}-${id}`} className={section === id ? 'active' : ''} aria-current={section === id ? 'page' : undefined} href={`#/${workspace}/${id}`}><span><UiIcon name={icon} />{label}</span>{section === id && <span className="nav-current-mark" aria-hidden="true">●</span>}</a>)}</nav>
       <div className="workspace-switch"><span>تغییر فضای کاری</span>{hasOther ? <a className="button button-quiet" href={`#/${other}/dashboard`}><UiIcon name="swap" />رفتن به پنل {otherLabel}</a> : <button type="button" className="button button-quiet" onClick={() => onActivateRole(other)}><UiIcon name="swap" />فعال‌کردن نقش {otherLabel}</button>}</div>
       <button className="workspace-logout" type="button" onClick={onLogout}><UiIcon name="logout" />خروج از حساب</button>
-      <small className="workspace-security-note">حساب از PocketBase تأیید می‌شود؛ اطلاعات و پرداخت‌های مالیِ دمو واقعی نیستند.</small>
+      <small className="workspace-security-note">ورود با Supabase انجام می‌شود. پرداخت‌های این نسخه آزمایشی هستند.</small>
     </aside>
     <main className="workspace-content">{children}</main>
   </div>

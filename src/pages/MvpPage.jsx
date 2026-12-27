@@ -5,7 +5,8 @@ import UiIcon from '../components/UiIcon.jsx'
 import ServicePicker from '../components/ServicePicker.jsx'
 import { serviceById, serviceLabel, toServiceIds } from '../data/services.js'
 import { createDemoSubscription, listError, loadWorkspaceData, markNotificationRead } from '../services/marketplace.js'
-import { authCollection, pb } from '../services/pocketbase.js'
+import { pb } from '../services/pocketbase.js'
+import { updateDisplayName } from '../utils/auth.js'
 import { formatToman, getPlanById, getPlanPriceLabel, getPlansForRole } from '../data/subscriptionPlans.js'
 
 const headings = {
@@ -194,9 +195,9 @@ export default function MvpPage({ userId, workspace, section, projectId = '', no
     if (settingsBusy) return
     setSettingsBusy(true)
     try {
-      const updated = await pb.collection(authCollection).update(user.id, { display_name: event.currentTarget.display_name.value.trim() })
-      pb.authStore.save(pb.authStore.token, updated)
-      showNotice('نام نمایشی حساب در PocketBase به‌روز شد.')
+      const result = await updateDisplayName(event.currentTarget.display_name.value)
+      if (result.error) return showNotice(result.error, 'error')
+      showNotice('نام نمایشی حساب به‌روز شد.')
       await refresh()
     } catch (error) { showNotice(listError(error), 'error') } finally { setSettingsBusy(false) }
   }
