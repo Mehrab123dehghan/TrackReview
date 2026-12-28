@@ -32,16 +32,22 @@ export async function loadSupabaseSubscriptions(userId, role, ensureFree = true)
       supabase.from('subscriptions').select('*').eq('user_id', userId).eq('role', role).order('created', { ascending: false }),
       supabase.from('credit_transactions').select('*').eq('user_id', userId).eq('role', role).order('created', { ascending: false }).limit(50),
     ])
-    if (subscriptions.error || transactions.error) throw new Error('دریافت اشتراک و اعتبار انجام نشد.')
+    if (subscriptions.error) {
+      const { code, message } = subscriptions.error
+      throw new Error(`دریافت اشتراک انجام نشد${code ? ` (${code})` : ''}: ${message || 'خطای نامشخص'}`)
+    }
     const items = subscriptions.data ?? []
     return {
       subscriptions: items,
       activeSubscription: items.find((item) => item.status === 'active' && item.expires_at && new Date(item.expires_at) > new Date()) ?? null,
       transactions: transactions.data ?? [],
+      historyError: transactions.error
+        ? `دریافت تاریخچه اعتبار انجام نشد${transactions.error.code ? ` (${transactions.error.code})` : ''}: ${transactions.error.message || 'خطای نامشخص'}`
+        : '',
     }
   }
   let result = await read()
-  if (ensureFree && !result.activeSubscription) {
+  if (ensureFree && !result.activeSubscription && !result.historyError) {
     const activation = await activateSupabaseDemoPlan(userId, `${role}_free`)
     if (activation.error) throw new Error(activation.error)
     result = await read()
